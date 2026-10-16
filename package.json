@@ -1,0 +1,18 @@
+{
+  "name": "farm-simulator",
+  "version": "1.0.0",
+  "description": "Small browser-based farm simulation prototype built with HTML/CSS/JS canvas.",
+  "main": "index.js",
+  "scripts": {
+    "build": "node scripts/prepare-site.js",
+    "postinstall": "node scripts/prepare-site.js",
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "dependencies": {
+    "three": "^0.164.1"
+  }
+}

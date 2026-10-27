@@ -4,6 +4,8 @@
  * Shares MODEL_LAYOUT from scene3d.js so the two never drift apart.
  */
 
+import { PATH_Z, createWalker, updateWalker } from "./animal-wander.js";
+
 // Re-use the same layout defined in scene3d so both files stay in sync.
 // If scene3d.js is not available, the FALLBACK_LAYOUT below is used instead.
 let INTRO_LAYOUT;
@@ -24,31 +26,31 @@ const FALLBACK_LAYOUT = [
   { file: "Silo.obj",         targetHeight: 6.5, position: [-13, 0, -5], rotationY: 0, palette: { body: "#e85a3a", roof: "#f4f4f4" } },
   { file: "Silo_House.obj",   targetHeight: 5.8, position: [ -9, 0, -5], rotationY: 0, palette: { body: "#9db18d", roof: "#556b44" } },
   { file: "Barn.obj",         targetHeight: 5.8, position: [ -7, 0,  3], rotationY: 0, palette: { body: "#d63a2a", roof: "#4a4a4a", trim: "#ffffff" } },
-  { file: "animal-pig",       targetHeight: 1.0, position: [-14, 0, 12], rotationY: 0.2, palette: { body: "#f5c4d0" }, isAnimal: true },
-  { file: "animal-pig",       targetHeight: 0.8, position: [-15, 0, 11], rotationY: -0.5, palette: { body: "#f5c4d0" }, isAnimal: true },
-  { file: "animal-pig",       targetHeight: 0.9, position: [-13, 0, 12.5], rotationY: 0.8, palette: { body: "#f5c4d0" }, isAnimal: true },
+  { file: "animal-pig",       targetHeight: 1.0, position: [-14, 0, 11.2], rotationY: 0.2, palette: { body: "#f5c4d0" }, isAnimal: true },
+  { file: "animal-pig",       targetHeight: 0.8, position: [-16, 0, 10.4], rotationY: -0.5, palette: { body: "#f5c4d0" }, isAnimal: true },
+  { file: "animal-pig",       targetHeight: 0.9, position: [-12.5, 0, 11.9], rotationY: 0.8, palette: { body: "#f5c4d0" }, isAnimal: true },
   { file: "TowerWindmill.obj",targetHeight: 8.5, position: [ -2, 0, -4], rotationY: 0, palette: { body: "#b08f61", roof: "#5c4f3e" }, spin: true },
-  { file: "animal-cow",       targetHeight: 1.6, position: [ -4, 0, 14], rotationY: 0.1, palette: { body: "#4a3428" }, isAnimal: true },
-  { file: "animal-cow",       targetHeight: 1.4, position: [ -5, 0, 13], rotationY: -0.2, palette: { body: "#4a3428" }, isAnimal: true },
-  { file: "animal-cow",       targetHeight: 1.5, position: [ -2.5, 0, 14.5], rotationY: 0.5, palette: { body: "#4a3428" }, isAnimal: true },
-  { file: "animal-cow",       targetHeight: 1.2, position: [ -4.5, 0, 15], rotationY: -0.8, palette: { body: "#4a3428" }, isAnimal: true },
+  { file: "animal-cow",       targetHeight: 1.6, position: [-7, 0, 11.0], rotationY: 0.1, palette: { body: "#4a3428" }, isAnimal: true },
+  { file: "animal-cow",       targetHeight: 1.4, position: [-4.6, 0, 11.6], rotationY: -0.2, palette: { body: "#4a3428" }, isAnimal: true },
+  { file: "animal-cow",       targetHeight: 1.5, position: [-2.2, 0, 10.8], rotationY: 0.5, palette: { body: "#4a3428" }, isAnimal: true },
+  { file: "animal-cow",       targetHeight: 1.2, position: [-0.4, 0, 11.7], rotationY: -0.8, palette: { body: "#4a3428" }, isAnimal: true },
   { file: "BigBarn.obj",      targetHeight: 7.2, position: [  3, 0,  4], rotationY: 0, palette: { body: "#d63a2a", roof: "#4a4a4a", trim: "#ffffff" } },
-  { file: "animal-sheep",     targetHeight: 1.1, position: [  5, 0, 12], rotationY: -0.3, palette: { body: "#f0f0e8" }, isAnimal: true },
-  { file: "animal-sheep",     targetHeight: 0.9, position: [  4.5, 0, 11], rotationY: 0.4, palette: { body: "#f0f0e8" }, isAnimal: true },
-  { file: "animal-sheep",     targetHeight: 1.0, position: [  6, 0, 12.5], rotationY: -0.1, palette: { body: "#f0f0e8" }, isAnimal: true },
-  { file: "animal-sheep",     targetHeight: 0.8, position: [  5.5, 0, 10.5], rotationY: 0.6, palette: { body: "#f0f0e8" }, isAnimal: true },
+  { file: "animal-sheep",     targetHeight: 1.1, position: [3.5, 0, 11.0], rotationY: -0.3, palette: { body: "#f0f0e8" }, isAnimal: true },
+  { file: "animal-sheep",     targetHeight: 0.9, position: [5, 0, 10.3], rotationY: 0.4, palette: { body: "#f0f0e8" }, isAnimal: true },
+  { file: "animal-sheep",     targetHeight: 1.0, position: [6.5, 0, 11.4], rotationY: -0.1, palette: { body: "#f0f0e8" }, isAnimal: true },
+  { file: "animal-sheep",     targetHeight: 0.8, position: [4.8, 0, 12.0], rotationY: 0.6, palette: { body: "#f0f0e8" }, isAnimal: true },
   { file: "Well.obj",         targetHeight: 2.5, position: [  9, 0,  5], rotationY: 0, palette: { body: "#8f7c66", roof: "#a64937" } },
-  { file: "animal-duck",      targetHeight: 0.5, position: [ 12, 0, 14], rotationY: 0.2, palette: { body: "#f8f8f0" }, isAnimal: true },
-  { file: "animal-duck",      targetHeight: 0.4, position: [ 11.5, 0, 13.5], rotationY: 0.8, palette: { body: "#f8f8f0" }, isAnimal: true },
-  { file: "animal-duck",      targetHeight: 0.5, position: [ 12.5, 0, 14.5], rotationY: -0.4, palette: { body: "#f8f8f0" }, isAnimal: true },
-  { file: "animal-duck",      targetHeight: 0.45, position: [ 11.2, 0, 14.2], rotationY: 1.2, palette: { body: "#f8f8f0" }, isAnimal: true },
-  { file: "animal-duck",      targetHeight: 0.4, position: [ 12.8, 0, 13.6], rotationY: -0.8, palette: { body: "#f8f8f0" }, isAnimal: true },
+  { file: "animal-duck",      targetHeight: 0.5, position: [11, 0, 10.6], rotationY: 0.2, palette: { body: "#f8f8f0" }, isAnimal: true },
+  { file: "animal-duck",      targetHeight: 0.4, position: [12, 0, 11.2], rotationY: 0.8, palette: { body: "#f8f8f0" }, isAnimal: true },
+  { file: "animal-duck",      targetHeight: 0.5, position: [13, 0, 10.4], rotationY: -0.4, palette: { body: "#f8f8f0" }, isAnimal: true },
+  { file: "animal-duck",      targetHeight: 0.45, position: [11.6, 0, 12.0], rotationY: 1.2, palette: { body: "#f8f8f0" }, isAnimal: true },
+  { file: "animal-duck",      targetHeight: 0.4, position: [12.8, 0, 11.9], rotationY: -0.8, palette: { body: "#f8f8f0" }, isAnimal: true },
   { file: "ChickenCoop.obj",  targetHeight: 3.2, position: [ 11, 0,  6], rotationY: 0, palette: { body: "#c84832", roof: "#4a4a4a", trim: "#ffffff" } },
-  { file: "animal-chicken",   targetHeight: 0.6, position: [ 19, 0, 12], rotationY: -0.2, palette: { body: "#8b5a3c" }, isAnimal: true },
-  { file: "animal-chicken",   targetHeight: 0.5, position: [ 18.5, 0, 11.5], rotationY: 1.5, palette: { body: "#8b5a3c" }, isAnimal: true },
-  { file: "animal-chicken",   targetHeight: 0.55, position: [ 19.5, 0, 12.5], rotationY: -1.0, palette: { body: "#8b5a3c" }, isAnimal: true },
-  { file: "animal-chicken",   targetHeight: 0.45, position: [ 20, 0, 11], rotationY: 0.5, palette: { body: "#8b5a3c" }, isAnimal: true },
-  { file: "animal-chicken",   targetHeight: 0.6, position: [ 18.2, 0, 12.6], rotationY: 2.1, palette: { body: "#8b5a3c" }, isAnimal: true },
+  { file: "animal-chicken",   targetHeight: 0.6, position: [16.8, 0, 10.8], rotationY: -0.2, palette: { body: "#8b5a3c" }, isAnimal: true },
+  { file: "animal-chicken",   targetHeight: 0.5, position: [18, 0, 11.6], rotationY: 1.5, palette: { body: "#8b5a3c" }, isAnimal: true },
+  { file: "animal-chicken",   targetHeight: 0.55, position: [19.2, 0, 10.4], rotationY: -1.0, palette: { body: "#8b5a3c" }, isAnimal: true },
+  { file: "animal-chicken",   targetHeight: 0.45, position: [20.2, 0, 11.5], rotationY: 0.5, palette: { body: "#8b5a3c" }, isAnimal: true },
+  { file: "animal-chicken",   targetHeight: 0.6, position: [17.6, 0, 12.1], rotationY: 2.1, palette: { body: "#8b5a3c" }, isAnimal: true },
   { file: "Windmill.obj",     targetHeight: 7.8, position: [ 14, 0, -3], rotationY: 0, palette: { body: "#9a8a6f", roof: "#4a4a4a" }, spin: true },
   { file: "WaterTower.obj",   targetHeight: 7.5, position: [ 18, 0, -3], rotationY: 0, palette: { body: "#b89a7a", roof: "#6e5d4a" } },
   { file: "OpenBarn.obj",     targetHeight: 6.2, position: [ 22, 0,  4], rotationY: 0, palette: { body: "#d63a2a", roof: "#4a4a4a", trim: "#ffffff" } },
@@ -61,12 +63,17 @@ const FALLBACK_LAYOUT = [
   { file: "SmallBarn.obj",    targetHeight: 4.5, position: [  8, 0, -11], rotationY: 0, palette: { body: "#d63a2a", roof: "#4a4a4a", trim: "#ffffff" } },
   { file: "WaterTower.obj",   targetHeight: 7.5, position: [ 15, 0, -11], rotationY: 0, palette: { body: "#c4a87a", roof: "#7a6a52" } },
   { file: "Windmill.obj",     targetHeight: 7.8, position: [ 22, 0, -11], rotationY: 0, palette: { body: "#8a7a5f", roof: "#4a4a4a" }, spin: true },
-  { file: "trees9.obj",       targetHeight: 12.0, position: [-48, 0, -11], rotationY: 0, isTree: true },
-  { file: "trees9.obj",       targetHeight: 14.0, position: [-35, 0,  -8], rotationY: 1.2, isTree: true },
-  { file: "trees9.obj",       targetHeight: 11.0, position: [-45, 0,   0], rotationY: -0.8, isTree: true },
-  { file: "trees9.obj",       targetHeight: 13.5, position: [-32, 0,   4], rotationY: 0.5, isTree: true },
-  { file: "trees9.obj",       targetHeight: 12.5, position: [-42, 0,  10], rotationY: 2.1, isTree: true },
-  { file: "trees9.obj",       targetHeight: 13.0, position: [ 40, 0, -11], rotationY: 1.5, isTree: true },
+
+  // ── Trees (drawn as procedural trunk + stacked cones; see createTreeMesh)
+  { file: "tree_Mossy_Tr.obj",     targetHeight: 12.0, position: [-24, 0, -19], rotationY: 0, isTree: true },
+  { file: "tree_Walnut_L.obj",     targetHeight: 9.0, position: [-9, 0, -18], rotationY: 0.6, isTree: true },
+  { file: "tree_Sonnerat.obj",     targetHeight: 7.5, position: [5, 0, -19], rotationY: 1.8, isTree: true },
+  { file: "tree_Bark___S.obj",     targetHeight: 8.5, position: [18, 0, -18], rotationY: 2.6, isTree: true },
+  { file: "tree_Mossy_Tr.obj",     targetHeight: 11.0, position: [30, 0, -19], rotationY: 4.0, isTree: true },
+  { file: "tree_Walnut_L.obj",     targetHeight: 9.5, position: [-30, 0, -4], rotationY: 1.1, isTree: true },
+  { file: "tree_Bark___S.obj",     targetHeight: 8.0, position: [-27, 0, 4], rotationY: 3.3, isTree: true },
+  { file: "tree_Sonnerat.obj",     targetHeight: 7.0, position: [30, 0, 0], rotationY: 0.4, isTree: true },
+  { file: "tree_Walnut_L.obj",     targetHeight: 8.5, position: [33, 0, -8], rotationY: 5.1, isTree: true },
 ];
 
 // Fence line constants (mirror scene3d.js values)
@@ -74,6 +81,33 @@ const FENCE_Z       =  9;   // front fence — in front of buildings
 const FENCE_Z_BACK  = -2;   // back fence  — between front and back rows
 const FENCE_START_X = -50;
 const FENCE_END_X   =  50;
+
+// Sun direction (mirrors SUN_PHI_DEG / SUN_THETA_DEG in scene3d.js: 45° down
+// from overhead, 30° left of the camera-facing +Z axis).
+const SUN_DIR = (() => {
+  const phi = Math.PI / 4, theta = -Math.PI / 6;
+  return [Math.sin(phi) * Math.sin(theta), Math.cos(phi), Math.sin(phi) * Math.cos(theta)];
+})();
+
+// Fallback layout entries name animals by file; the wander pens are keyed by
+// the FBX model name used in scene3d.js.
+const ANIMAL_SPECIES = {
+  "animal-pig":     "Pig",
+  "animal-cow":     "CowBlW",
+  "animal-sheep":   "SheepWhite",
+  "animal-duck":    "DuckWhite",
+  "animal-chicken": "ChickenBrown",
+};
+
+// Body colour per species, for layouts that carry no palette (MODEL_LAYOUT
+// from scene3d.js leaves animal colours to the FBX materials).
+const ANIMAL_COLORS = {
+  Pig:          "#f5c4d0",
+  CowBlW:       "#4a3428",
+  SheepWhite:   "#f0f0e8",
+  DuckWhite:    "#f8f8f0",
+  ChickenBrown: "#8b5a3c",
+};
 
 const LAYOUT = INTRO_LAYOUT ?? FALLBACK_LAYOUT;
 const OBJ_BASE_PATH = "./assets/imported/quaternius/OBJ/";
@@ -239,18 +273,20 @@ function createAnimalMesh(targetHeight) {
     );
   }
 
-  return { vertices, faces };
+  // Built head-first along -Z; turn it 180° so it faces +Z like the FBX
+  // animals and the wander logic expect. A rotation keeps the face winding.
+  return { vertices: vertices.map(([x, y, z]) => [-x, y, -z]), faces };
 }
 
 function createTreeMesh(targetHeight) {
-  const trunkW = targetHeight * 0.15;
-  const trunkH = targetHeight * 0.4;
-  const leavesW = targetHeight * 0.6;
-  const leavesH = targetHeight * 0.6;
-  
+  // Trunk box + three stacked 8-sided cones (a stylised conifer). The colour
+  // heuristic in rasterise() paints everything above 35% height green.
+  const trunkW = targetHeight * 0.08;
+  const trunkH = targetHeight * 0.35;
+
   const vertices = [];
   const faces = [];
-  
+
   const tw = trunkW / 2;
   vertices.push(
     [-tw, 0, -tw], [tw, 0, -tw], [tw, 0, tw], [-tw, 0, tw],
@@ -261,19 +297,28 @@ function createTreeMesh(targetHeight) {
     [0,1,5],[0,5,4], [3,6,2],[3,7,6],
     [0,4,7],[0,7,3], [1,2,6],[1,6,5]
   );
-  
-  const lw = leavesW / 2;
-  const b = vertices.length;
-  vertices.push(
-    [-lw, trunkH, -lw], [lw, trunkH, -lw], [lw, trunkH, lw], [-lw, trunkH, lw],
-    [-lw, trunkH + leavesH, -lw], [lw, trunkH + leavesH, -lw], [lw, trunkH + leavesH, lw], [-lw, trunkH + leavesH, lw]
-  );
-  faces.push(
-    [b,b+2,b+1],[b,b+3,b+2], [b+4,b+5,b+6],[b+4,b+6,b+7],
-    [b,b+1,b+5],[b,b+5,b+4], [b+3,b+6,b+2],[b+3,b+7,b+6],
-    [b,b+4,b+7],[b,b+7,b+3], [b+1,b+2,b+6],[b+1,b+6,b+5]
-  );
-  
+
+  // Each tier: [base height, apex height, base radius] as fractions of targetHeight.
+  const tiers = [[0.30, 0.68, 0.30], [0.50, 0.86, 0.23], [0.68, 1.00, 0.15]];
+  const sides = 8;
+  for (const [y0, y1, r0] of tiers) {
+    const centre = vertices.length;
+    vertices.push([0, y0 * targetHeight, 0]);
+    const apex = vertices.length;
+    vertices.push([0, y1 * targetHeight, 0]);
+    const ring = vertices.length;
+    for (let i = 0; i < sides; i++) {
+      const a = (i / sides) * Math.PI * 2;
+      vertices.push([Math.cos(a) * r0 * targetHeight, y0 * targetHeight, Math.sin(a) * r0 * targetHeight]);
+    }
+    for (let i = 0; i < sides; i++) {
+      const p = ring + i;
+      const q = ring + ((i + 1) % sides);
+      faces.push([p, apex, q]);    // outward-facing side
+      faces.push([centre, p, q]);  // downward-facing base
+    }
+  }
+
   return { vertices, faces };
 }
 
@@ -285,43 +330,17 @@ async function loadMesh(file, targetHeight) {
 
 // ─── Drawing helpers ─────────────────────────────────────────────────────────
 
-function drawBackdrop(ctx, w, h) {
-  // Sky gradient
+function drawBackdrop(ctx, w, h, horizonY = h * 0.57) {
+  // Sky gradient down to the horizon. The sun sits behind the camera (see
+  // SUN_DIR), so the sky carries no sun disc.
+  const hz  = Math.max(0.05, Math.min(0.95, horizonY / h));
   const sky = ctx.createLinearGradient(0, 0, 0, h);
-  sky.addColorStop(0,    "#85c5f5");
-  sky.addColorStop(0.48, "#c8e8fc");
-  sky.addColorStop(1,    "#cce8ad");
+  sky.addColorStop(0,  "#85c5f5");
+  sky.addColorStop(hz, "#c8e8fc");
+  sky.addColorStop(hz, "#a9cf8c");
+  sky.addColorStop(1,  "#86b765");
   ctx.fillStyle = sky;
   ctx.fillRect(0, 0, w, h);
-
-  // Sun disc
-  const sunX = w * 0.72, sunY = h * 0.18;
-  const sunGrad = ctx.createRadialGradient(sunX, sunY, 0, sunX, sunY, h * 0.12);
-  sunGrad.addColorStop(0,   "rgba(255,240,160,0.85)");
-  sunGrad.addColorStop(0.4, "rgba(255,220,100,0.35)");
-  sunGrad.addColorStop(1,   "rgba(255,200, 60,0)");
-  ctx.fillStyle = sunGrad;
-  ctx.fillRect(0, 0, w, h);
-
-  // Ground plane — horizon matches the 3D camera projection (lookAt Y=2, camY=14 → ~57%)
-  ctx.fillStyle = "rgba(90,145,60,0.4)";
-  ctx.fillRect(0, h * 0.57, w, h * 0.43);
-
-  // Dirt path — a horizontal lane running parallel to the fence line (along X axis).
-  // The path is at world Z=11, fence is at Z=9. Camera pans along X axis.
-  // We draw a horizontal strip across the screen at a fixed Y position.
-  // Being just outside the fence, it renders slightly lower on the screen than the fence.
-  const pathY      = h * 0.70;   // vertical position on screen (below horizon and fence)
-  const pathHeight = h * 0.035;  // thickness of the path strip
-  ctx.fillStyle = "rgba(185,155,90,0.75)";
-  ctx.fillRect(0, pathY - pathHeight / 2, w, pathHeight);
-
-  // Wheel ruts — two horizontal lines within the path
-  const rutHeight = pathHeight * 0.18;
-  for (const offset of [-0.3, 0.3]) {
-    ctx.fillStyle = "rgba(155,120,60,0.5)";
-    ctx.fillRect(0, pathY + offset * pathHeight - rutHeight / 2, w, rutHeight);
-  }
 }
 
 function drawLoadingState(ctx, w, h, message, loaded, total) {
@@ -372,7 +391,7 @@ function getCinematicPanCamera(frameTime) {
   } else {
     trackX = -20 + 20 * smooth((t - 0.8) / 0.2); // ease back to centre
   }
-  return { pos: [trackX - 8, 8, 22], target: [trackX, 1, 0] };
+  return { pos: [trackX - 6, 10, 22], target: [trackX, 2, 0] };
 }
 
 function ease(t) { return t * t * (3 - 2 * t); }
@@ -423,6 +442,7 @@ export function initFallbackObjIntro(canvas) {
     loadingMessage: "Loading OBJ files…",
     loadedCount:    0,
     models:         [],
+    walkers:        [],
   };
 
   // Delta-time windmill accumulator
@@ -502,8 +522,26 @@ export function initFallbackObjIntro(canvas) {
       state.loadedCount += 1;
       const items = [{ ...layout, file, paletteRgb, mesh }];
 
+      if (layout.isAnimal) {
+        const species = layout.name ?? ANIMAL_SPECIES[layout.file];
+        paletteRgb.body ??= hexToRgb(ANIMAL_COLORS[species] ?? "#c8b4aa");
+        let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+        for (const [x, , z] of mesh.vertices) {
+          minX = Math.min(minX, x); maxX = Math.max(maxX, x);
+          minZ = Math.min(minZ, z); maxZ = Math.max(maxZ, z);
+        }
+        items[0].walker = createWalker({
+          species,
+          x: layout.position[0],
+          z: layout.position[2],
+          heading: layout.rotationY,
+          height: layout.targetHeight,
+          radius: Math.max(maxX - minX, maxZ - minZ) * 0.5,
+        });
+      }
+
       // Procedurally add blades for windmills so we don't spin the whole building
-      if ((layout.name || "").toLowerCase().includes("windmill")) {
+      if ((layout.name ?? layout.file ?? "").toLowerCase().includes("windmill")) {
         const span = layout.targetHeight * 0.38;
         const width = layout.targetHeight * 0.05;
         const hubY = layout.targetHeight * 0.75;
@@ -530,6 +568,7 @@ export function initFallbackObjIntro(canvas) {
   ])
     .then(([fenceTiles, ...models]) => {
       state.models  = [...fenceTiles, ...models.flat()];
+      state.walkers = state.models.filter((m) => m.walker).map((m) => m.walker);
       state.loading = false;
     })
     .catch((err) => {
@@ -564,27 +603,62 @@ export function initFallbackObjIntro(canvas) {
       return;
     }
 
-    drawBackdrop(ctx, w, h);
-
-    // Delta-time windmill rotation
-    const dt     = Math.min(frameTime - lastFrameTs, 100);
+    // Delta-time windmill rotation and animal wandering
+    const dt     = Math.min(Math.max(frameTime - lastFrameTs, 0), 100);
     lastFrameTs  = frameTime;
     windAccum   += dt * 0.002;  // match scene3d.js speed: ~2 rad/s
+    state.walkers.forEach((walker) => updateWalker(walker, dt * 0.001, state.walkers));
 
     const { pos: cameraPos, target } = getCamera(frameTime);
     const forward  = normalize(sub(target, cameraPos));
     const right    = normalize(cross(forward, [0, 1, 0]));
     const up       = cross(right, forward);
-    const lightDir = normalize([0.5, 0.9, 0.28]);
+    const lightDir = SUN_DIR;
     const focal    = Math.min(w, h) * 1.08;
     const near     = 0.2;
     const cx       = w * 0.5;
     const cy       = h * 0.57;
 
+    // Distant ground meets the sky where the view direction's pitch puts it.
+    drawBackdrop(ctx, w, h, cy - focal * (-forward[1] / Math.hypot(forward[0], forward[2])));
+
+    function project(p) {
+      const c = sub(p, cameraPos);
+      const z = dot(c, forward);
+      if (z < near) return null;
+      return [cx + (dot(c, right) * focal) / z, cy - (dot(c, up) * focal) / z];
+    }
+
+    // Flat strip on the ground, drawn under every model (it's at y≈0, so
+    // nothing can be behind it). Split into short pieces so the part near the
+    // camera can be skipped without losing the rest.
+    function drawGroundStrip(z0, z1, fill) {
+      ctx.fillStyle = fill;
+      for (let x = FENCE_START_X - 4; x < FENCE_END_X + 4; x += 2) {
+        const pts = [[x, 0, z0], [x + 2.05, 0, z0], [x + 2.05, 0, z1], [x, 0, z1]].map(project);
+        if (pts.some((p) => !p)) continue;
+        ctx.beginPath();
+        ctx.moveTo(pts[0][0], pts[0][1]);
+        for (let i = 1; i < 4; i++) ctx.lineTo(pts[i][0], pts[i][1]);
+        ctx.closePath();
+        ctx.fill();
+      }
+    }
+
+    // Dirt lane and wheel ruts (mirror addGround() in scene3d.js)
+    drawGroundStrip(PATH_Z - 1.75, PATH_Z + 1.75, "rgb(196,168,106)");
+    for (const side of [-0.9, 0.9]) {
+      drawGroundStrip(PATH_Z + side - 0.3, PATH_Z + side + 0.3, "rgb(176,136,72)");
+    }
+
     const polygons = [];
 
     for (const model of state.models) {
-      const rotY = model.rotationY;
+      // This file's rotateY() turns the opposite way to Three.js, so a walker
+      // heading (Three.js convention, 0 = facing +Z) is negated here.
+      const { walker } = model;
+      const rotY   = walker ? -walker.heading : model.rotationY;
+      const origin = walker ? [walker.x, 0, walker.z] : model.position;
 
       const worldVerts = model.mesh.vertices.map((v) => {
         let vx = v[0], vy = v[1], vz = v[2];
@@ -595,8 +669,13 @@ export function initFallbackObjIntro(canvas) {
           vx = ox * ca - oy * sa;
           vy = ox * sa + oy * ca + model.hubY;
         }
+        if (walker) {
+          // Step sway about the body's forward (Z) axis, then the step bounce
+          const cr = Math.cos(walker.roll), sr = Math.sin(walker.roll);
+          [vx, vy] = [vx * cr - vy * sr, vx * sr + vy * cr + walker.bob];
+        }
         const r = rotateY([vx, vy, vz], rotY);
-        return [r[0] + model.position[0], r[1] + model.position[1], r[2] + model.position[2]];
+        return [r[0] + origin[0], r[1] + origin[1], r[2] + origin[2]];
       });
 
       for (const face of model.mesh.faces) {

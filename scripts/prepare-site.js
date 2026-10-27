@@ -41,3 +41,7 @@ copyThree(root);
 const dist = path.join(root, "dist");
 copySite(dist);
 copyThree(dist);
+
+// The 33 MB combined tree file is only the source for scripts/split-trees.js;
+// the site loads the per-tree OBJs it produces.
+fs.rmSync(path.join(dist, "assets", "imported", "22-trees_9_obj", "trees9.obj"), { force: true });

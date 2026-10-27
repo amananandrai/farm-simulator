@@ -2796,8 +2796,13 @@ function render(frameTime = 0) {
   gameState.clock = frameTime;
 
   if (appState.phase === APP_PHASE.INTRO) {
+    // Hold the intro clock while the 3D models are still downloading, so the
+    // camera pan and captions start from the top once there's a farm to show.
+    if (farm3DScene && farm3DScene.isLoaded === false) {
+      appState.introStartedAt = frameTime;
+    }
     if (farm3DScene && farm3DScene.renderIntroFrame) {
-      farm3DScene.renderIntroFrame(frameTime);
+      farm3DScene.renderIntroFrame(frameTime - appState.introStartedAt);
     } else if (frameTime - appState.introStartedAt > 500) {
       // If after 0.5s we still have no 3D scene, log a warning
       if (Math.floor(frameTime) % 1000 < 20) console.warn("[game] Intro phase active but farm3DScene not ready.");

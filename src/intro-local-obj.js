@@ -4,6 +4,8 @@
  * Shares MODEL_LAYOUT from scene3d.js so the two never drift apart.
  */
 
+import { PATH_Z, createWalker, updateWalker } from "./animal-wander.js";
+
 // Re-use the same layout defined in scene3d so both files stay in sync.
 // If scene3d.js is not available, the FALLBACK_LAYOUT below is used instead.
 let INTRO_LAYOUT;
@@ -79,6 +81,33 @@ const FENCE_Z       =  9;   // front fence — in front of buildings
 const FENCE_Z_BACK  = -2;   // back fence  — between front and back rows
 const FENCE_START_X = -50;
 const FENCE_END_X   =  50;
+
+// Sun direction (mirrors SUN_PHI_DEG / SUN_THETA_DEG in scene3d.js: 45° down
+// from overhead, 30° left of the camera-facing +Z axis).
+const SUN_DIR = (() => {
+  const phi = Math.PI / 4, theta = -Math.PI / 6;
+  return [Math.sin(phi) * Math.sin(theta), Math.cos(phi), Math.sin(phi) * Math.cos(theta)];
+})();
+
+// Fallback layout entries name animals by file; the wander pens are keyed by
+// the FBX model name used in scene3d.js.
+const ANIMAL_SPECIES = {
+  "animal-pig":     "Pig",
+  "animal-cow":     "CowBlW",
+  "animal-sheep":   "SheepWhite",
+  "animal-duck":    "DuckWhite",
+  "animal-chicken": "ChickenBrown",
+};
+
+// Body colour per species, for layouts that carry no palette (MODEL_LAYOUT
+// from scene3d.js leaves animal colours to the FBX materials).
+const ANIMAL_COLORS = {
+  Pig:          "#f5c4d0",
+  CowBlW:       "#4a3428",
+  SheepWhite:   "#f0f0e8",
+  DuckWhite:    "#f8f8f0",
+  ChickenBrown: "#8b5a3c",
+};
 
 const LAYOUT = INTRO_LAYOUT ?? FALLBACK_LAYOUT;
 const OBJ_BASE_PATH = "./assets/imported/quaternius/OBJ/";
@@ -244,7 +273,9 @@ function createAnimalMesh(targetHeight) {
     );
   }
 
-  return { vertices, faces };
+  // Built head-first along -Z; turn it 180° so it faces +Z like the FBX
+  // animals and the wander logic expect. A rotation keeps the face winding.
+  return { vertices: vertices.map(([x, y, z]) => [-x, y, -z]), faces };
 }
 
 function createTreeMesh(targetHeight) {
@@ -299,43 +330,17 @@ async function loadMesh(file, targetHeight) {
 
 // ─── Drawing helpers ─────────────────────────────────────────────────────────
 
-function drawBackdrop(ctx, w, h) {
-  // Sky gradient
+function drawBackdrop(ctx, w, h, horizonY = h * 0.57) {
+  // Sky gradient down to the horizon. The sun sits behind the camera (see
+  // SUN_DIR), so the sky carries no sun disc.
+  const hz  = Math.max(0.05, Math.min(0.95, horizonY / h));
   const sky = ctx.createLinearGradient(0, 0, 0, h);
-  sky.addColorStop(0,    "#85c5f5");
-  sky.addColorStop(0.48, "#c8e8fc");
-  sky.addColorStop(1,    "#cce8ad");
+  sky.addColorStop(0,  "#85c5f5");
+  sky.addColorStop(hz, "#c8e8fc");
+  sky.addColorStop(hz, "#a9cf8c");
+  sky.addColorStop(1,  "#86b765");
   ctx.fillStyle = sky;
   ctx.fillRect(0, 0, w, h);
-
-  // Sun disc
-  const sunX = w * 0.72, sunY = h * 0.18;
-  const sunGrad = ctx.createRadialGradient(sunX, sunY, 0, sunX, sunY, h * 0.12);
-  sunGrad.addColorStop(0,   "rgba(255,240,160,0.85)");
-  sunGrad.addColorStop(0.4, "rgba(255,220,100,0.35)");
-  sunGrad.addColorStop(1,   "rgba(255,200, 60,0)");
-  ctx.fillStyle = sunGrad;
-  ctx.fillRect(0, 0, w, h);
-
-  // Ground plane — horizon matches the 3D camera projection (lookAt Y=2, camY=14 → ~57%)
-  ctx.fillStyle = "rgba(90,145,60,0.4)";
-  ctx.fillRect(0, h * 0.57, w, h * 0.43);
-
-  // Dirt path — a horizontal lane running parallel to the fence line (along X axis).
-  // The path is at world Z=11, fence is at Z=9. Camera pans along X axis.
-  // We draw a horizontal strip across the screen at a fixed Y position.
-  // Being just outside the fence, it renders slightly lower on the screen than the fence.
-  const pathY      = h * 0.70;   // vertical position on screen (below horizon and fence)
-  const pathHeight = h * 0.035;  // thickness of the path strip
-  ctx.fillStyle = "rgba(185,155,90,0.75)";
-  ctx.fillRect(0, pathY - pathHeight / 2, w, pathHeight);
-
-  // Wheel ruts — two horizontal lines within the path
-  const rutHeight = pathHeight * 0.18;
-  for (const offset of [-0.3, 0.3]) {
-    ctx.fillStyle = "rgba(155,120,60,0.5)";
-    ctx.fillRect(0, pathY + offset * pathHeight - rutHeight / 2, w, rutHeight);
-  }
 }
 
 function drawLoadingState(ctx, w, h, message, loaded, total) {
@@ -386,7 +391,7 @@ function getCinematicPanCamera(frameTime) {
   } else {
     trackX = -20 + 20 * smooth((t - 0.8) / 0.2); // ease back to centre
   }
-  return { pos: [trackX - 8, 8, 22], target: [trackX, 1, 0] };
+  return { pos: [trackX - 6, 10, 22], target: [trackX, 2, 0] };
 }
 
 function ease(t) { return t * t * (3 - 2 * t); }
@@ -437,6 +442,7 @@ export function initFallbackObjIntro(canvas) {
     loadingMessage: "Loading OBJ files…",
     loadedCount:    0,
     models:         [],
+    walkers:        [],
   };
 
   // Delta-time windmill accumulator
@@ -516,6 +522,24 @@ export function initFallbackObjIntro(canvas) {
       state.loadedCount += 1;
       const items = [{ ...layout, file, paletteRgb, mesh }];
 
+      if (layout.isAnimal) {
+        const species = layout.name ?? ANIMAL_SPECIES[layout.file];
+        paletteRgb.body ??= hexToRgb(ANIMAL_COLORS[species] ?? "#c8b4aa");
+        let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+        for (const [x, , z] of mesh.vertices) {
+          minX = Math.min(minX, x); maxX = Math.max(maxX, x);
+          minZ = Math.min(minZ, z); maxZ = Math.max(maxZ, z);
+        }
+        items[0].walker = createWalker({
+          species,
+          x: layout.position[0],
+          z: layout.position[2],
+          heading: layout.rotationY,
+          height: layout.targetHeight,
+          radius: Math.max(maxX - minX, maxZ - minZ) * 0.5,
+        });
+      }
+
       // Procedurally add blades for windmills so we don't spin the whole building
       if ((layout.name ?? layout.file ?? "").toLowerCase().includes("windmill")) {
         const span = layout.targetHeight * 0.38;
@@ -544,6 +568,7 @@ export function initFallbackObjIntro(canvas) {
   ])
     .then(([fenceTiles, ...models]) => {
       state.models  = [...fenceTiles, ...models.flat()];
+      state.walkers = state.models.filter((m) => m.walker).map((m) => m.walker);
       state.loading = false;
     })
     .catch((err) => {
@@ -578,27 +603,62 @@ export function initFallbackObjIntro(canvas) {
       return;
     }
 
-    drawBackdrop(ctx, w, h);
-
-    // Delta-time windmill rotation
-    const dt     = Math.min(frameTime - lastFrameTs, 100);
+    // Delta-time windmill rotation and animal wandering
+    const dt     = Math.min(Math.max(frameTime - lastFrameTs, 0), 100);
     lastFrameTs  = frameTime;
     windAccum   += dt * 0.002;  // match scene3d.js speed: ~2 rad/s
+    state.walkers.forEach((walker) => updateWalker(walker, dt * 0.001, state.walkers));
 
     const { pos: cameraPos, target } = getCamera(frameTime);
     const forward  = normalize(sub(target, cameraPos));
     const right    = normalize(cross(forward, [0, 1, 0]));
     const up       = cross(right, forward);
-    const lightDir = normalize([0.5, 0.9, 0.28]);
+    const lightDir = SUN_DIR;
     const focal    = Math.min(w, h) * 1.08;
     const near     = 0.2;
     const cx       = w * 0.5;
     const cy       = h * 0.57;
 
+    // Distant ground meets the sky where the view direction's pitch puts it.
+    drawBackdrop(ctx, w, h, cy - focal * (-forward[1] / Math.hypot(forward[0], forward[2])));
+
+    function project(p) {
+      const c = sub(p, cameraPos);
+      const z = dot(c, forward);
+      if (z < near) return null;
+      return [cx + (dot(c, right) * focal) / z, cy - (dot(c, up) * focal) / z];
+    }
+
+    // Flat strip on the ground, drawn under every model (it's at y≈0, so
+    // nothing can be behind it). Split into short pieces so the part near the
+    // camera can be skipped without losing the rest.
+    function drawGroundStrip(z0, z1, fill) {
+      ctx.fillStyle = fill;
+      for (let x = FENCE_START_X - 4; x < FENCE_END_X + 4; x += 2) {
+        const pts = [[x, 0, z0], [x + 2.05, 0, z0], [x + 2.05, 0, z1], [x, 0, z1]].map(project);
+        if (pts.some((p) => !p)) continue;
+        ctx.beginPath();
+        ctx.moveTo(pts[0][0], pts[0][1]);
+        for (let i = 1; i < 4; i++) ctx.lineTo(pts[i][0], pts[i][1]);
+        ctx.closePath();
+        ctx.fill();
+      }
+    }
+
+    // Dirt lane and wheel ruts (mirror addGround() in scene3d.js)
+    drawGroundStrip(PATH_Z - 1.75, PATH_Z + 1.75, "rgb(196,168,106)");
+    for (const side of [-0.9, 0.9]) {
+      drawGroundStrip(PATH_Z + side - 0.3, PATH_Z + side + 0.3, "rgb(176,136,72)");
+    }
+
     const polygons = [];
 
     for (const model of state.models) {
-      const rotY = model.rotationY;
+      // This file's rotateY() turns the opposite way to Three.js, so a walker
+      // heading (Three.js convention, 0 = facing +Z) is negated here.
+      const { walker } = model;
+      const rotY   = walker ? -walker.heading : model.rotationY;
+      const origin = walker ? [walker.x, 0, walker.z] : model.position;
 
       const worldVerts = model.mesh.vertices.map((v) => {
         let vx = v[0], vy = v[1], vz = v[2];
@@ -609,8 +669,13 @@ export function initFallbackObjIntro(canvas) {
           vx = ox * ca - oy * sa;
           vy = ox * sa + oy * ca + model.hubY;
         }
+        if (walker) {
+          // Step sway about the body's forward (Z) axis, then the step bounce
+          const cr = Math.cos(walker.roll), sr = Math.sin(walker.roll);
+          [vx, vy] = [vx * cr - vy * sr, vx * sr + vy * cr + walker.bob];
+        }
         const r = rotateY([vx, vy, vz], rotY);
-        return [r[0] + model.position[0], r[1] + model.position[1], r[2] + model.position[2]];
+        return [r[0] + origin[0], r[1] + origin[1], r[2] + origin[2]];
       });
 
       for (const face of model.mesh.faces) {

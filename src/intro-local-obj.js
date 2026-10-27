@@ -24,31 +24,31 @@ const FALLBACK_LAYOUT = [
   { file: "Silo.obj",         targetHeight: 6.5, position: [-13, 0, -5], rotationY: 0, palette: { body: "#e85a3a", roof: "#f4f4f4" } },
   { file: "Silo_House.obj",   targetHeight: 5.8, position: [ -9, 0, -5], rotationY: 0, palette: { body: "#9db18d", roof: "#556b44" } },
   { file: "Barn.obj",         targetHeight: 5.8, position: [ -7, 0,  3], rotationY: 0, palette: { body: "#d63a2a", roof: "#4a4a4a", trim: "#ffffff" } },
-  { file: "animal-pig",       targetHeight: 1.0, position: [-14, 0, 12], rotationY: 0.2, palette: { body: "#f5c4d0" }, isAnimal: true },
-  { file: "animal-pig",       targetHeight: 0.8, position: [-15, 0, 11], rotationY: -0.5, palette: { body: "#f5c4d0" }, isAnimal: true },
-  { file: "animal-pig",       targetHeight: 0.9, position: [-13, 0, 12.5], rotationY: 0.8, palette: { body: "#f5c4d0" }, isAnimal: true },
+  { file: "animal-pig",       targetHeight: 1.0, position: [-14, 0, 11.2], rotationY: 0.2, palette: { body: "#f5c4d0" }, isAnimal: true },
+  { file: "animal-pig",       targetHeight: 0.8, position: [-16, 0, 10.4], rotationY: -0.5, palette: { body: "#f5c4d0" }, isAnimal: true },
+  { file: "animal-pig",       targetHeight: 0.9, position: [-12.5, 0, 11.9], rotationY: 0.8, palette: { body: "#f5c4d0" }, isAnimal: true },
   { file: "TowerWindmill.obj",targetHeight: 8.5, position: [ -2, 0, -4], rotationY: 0, palette: { body: "#b08f61", roof: "#5c4f3e" }, spin: true },
-  { file: "animal-cow",       targetHeight: 1.6, position: [ -4, 0, 14], rotationY: 0.1, palette: { body: "#4a3428" }, isAnimal: true },
-  { file: "animal-cow",       targetHeight: 1.4, position: [ -5, 0, 13], rotationY: -0.2, palette: { body: "#4a3428" }, isAnimal: true },
-  { file: "animal-cow",       targetHeight: 1.5, position: [ -2.5, 0, 14.5], rotationY: 0.5, palette: { body: "#4a3428" }, isAnimal: true },
-  { file: "animal-cow",       targetHeight: 1.2, position: [ -4.5, 0, 15], rotationY: -0.8, palette: { body: "#4a3428" }, isAnimal: true },
+  { file: "animal-cow",       targetHeight: 1.6, position: [-7, 0, 11.0], rotationY: 0.1, palette: { body: "#4a3428" }, isAnimal: true },
+  { file: "animal-cow",       targetHeight: 1.4, position: [-4.6, 0, 11.6], rotationY: -0.2, palette: { body: "#4a3428" }, isAnimal: true },
+  { file: "animal-cow",       targetHeight: 1.5, position: [-2.2, 0, 10.8], rotationY: 0.5, palette: { body: "#4a3428" }, isAnimal: true },
+  { file: "animal-cow",       targetHeight: 1.2, position: [-0.4, 0, 11.7], rotationY: -0.8, palette: { body: "#4a3428" }, isAnimal: true },
   { file: "BigBarn.obj",      targetHeight: 7.2, position: [  3, 0,  4], rotationY: 0, palette: { body: "#d63a2a", roof: "#4a4a4a", trim: "#ffffff" } },
-  { file: "animal-sheep",     targetHeight: 1.1, position: [  5, 0, 12], rotationY: -0.3, palette: { body: "#f0f0e8" }, isAnimal: true },
-  { file: "animal-sheep",     targetHeight: 0.9, position: [  4.5, 0, 11], rotationY: 0.4, palette: { body: "#f0f0e8" }, isAnimal: true },
-  { file: "animal-sheep",     targetHeight: 1.0, position: [  6, 0, 12.5], rotationY: -0.1, palette: { body: "#f0f0e8" }, isAnimal: true },
-  { file: "animal-sheep",     targetHeight: 0.8, position: [  5.5, 0, 10.5], rotationY: 0.6, palette: { body: "#f0f0e8" }, isAnimal: true },
+  { file: "animal-sheep",     targetHeight: 1.1, position: [3.5, 0, 11.0], rotationY: -0.3, palette: { body: "#f0f0e8" }, isAnimal: true },
+  { file: "animal-sheep",     targetHeight: 0.9, position: [5, 0, 10.3], rotationY: 0.4, palette: { body: "#f0f0e8" }, isAnimal: true },
+  { file: "animal-sheep",     targetHeight: 1.0, position: [6.5, 0, 11.4], rotationY: -0.1, palette: { body: "#f0f0e8" }, isAnimal: true },
+  { file: "animal-sheep",     targetHeight: 0.8, position: [4.8, 0, 12.0], rotationY: 0.6, palette: { body: "#f0f0e8" }, isAnimal: true },
   { file: "Well.obj",         targetHeight: 2.5, position: [  9, 0,  5], rotationY: 0, palette: { body: "#8f7c66", roof: "#a64937" } },
-  { file: "animal-duck",      targetHeight: 0.5, position: [ 12, 0, 14], rotationY: 0.2, palette: { body: "#f8f8f0" }, isAnimal: true },
-  { file: "animal-duck",      targetHeight: 0.4, position: [ 11.5, 0, 13.5], rotationY: 0.8, palette: { body: "#f8f8f0" }, isAnimal: true },
-  { file: "animal-duck",      targetHeight: 0.5, position: [ 12.5, 0, 14.5], rotationY: -0.4, palette: { body: "#f8f8f0" }, isAnimal: true },
-  { file: "animal-duck",      targetHeight: 0.45, position: [ 11.2, 0, 14.2], rotationY: 1.2, palette: { body: "#f8f8f0" }, isAnimal: true },
-  { file: "animal-duck",      targetHeight: 0.4, position: [ 12.8, 0, 13.6], rotationY: -0.8, palette: { body: "#f8f8f0" }, isAnimal: true },
+  { file: "animal-duck",      targetHeight: 0.5, position: [11, 0, 10.6], rotationY: 0.2, palette: { body: "#f8f8f0" }, isAnimal: true },
+  { file: "animal-duck",      targetHeight: 0.4, position: [12, 0, 11.2], rotationY: 0.8, palette: { body: "#f8f8f0" }, isAnimal: true },
+  { file: "animal-duck",      targetHeight: 0.5, position: [13, 0, 10.4], rotationY: -0.4, palette: { body: "#f8f8f0" }, isAnimal: true },
+  { file: "animal-duck",      targetHeight: 0.45, position: [11.6, 0, 12.0], rotationY: 1.2, palette: { body: "#f8f8f0" }, isAnimal: true },
+  { file: "animal-duck",      targetHeight: 0.4, position: [12.8, 0, 11.9], rotationY: -0.8, palette: { body: "#f8f8f0" }, isAnimal: true },
   { file: "ChickenCoop.obj",  targetHeight: 3.2, position: [ 11, 0,  6], rotationY: 0, palette: { body: "#c84832", roof: "#4a4a4a", trim: "#ffffff" } },
-  { file: "animal-chicken",   targetHeight: 0.6, position: [ 19, 0, 12], rotationY: -0.2, palette: { body: "#8b5a3c" }, isAnimal: true },
-  { file: "animal-chicken",   targetHeight: 0.5, position: [ 18.5, 0, 11.5], rotationY: 1.5, palette: { body: "#8b5a3c" }, isAnimal: true },
-  { file: "animal-chicken",   targetHeight: 0.55, position: [ 19.5, 0, 12.5], rotationY: -1.0, palette: { body: "#8b5a3c" }, isAnimal: true },
-  { file: "animal-chicken",   targetHeight: 0.45, position: [ 20, 0, 11], rotationY: 0.5, palette: { body: "#8b5a3c" }, isAnimal: true },
-  { file: "animal-chicken",   targetHeight: 0.6, position: [ 18.2, 0, 12.6], rotationY: 2.1, palette: { body: "#8b5a3c" }, isAnimal: true },
+  { file: "animal-chicken",   targetHeight: 0.6, position: [16.8, 0, 10.8], rotationY: -0.2, palette: { body: "#8b5a3c" }, isAnimal: true },
+  { file: "animal-chicken",   targetHeight: 0.5, position: [18, 0, 11.6], rotationY: 1.5, palette: { body: "#8b5a3c" }, isAnimal: true },
+  { file: "animal-chicken",   targetHeight: 0.55, position: [19.2, 0, 10.4], rotationY: -1.0, palette: { body: "#8b5a3c" }, isAnimal: true },
+  { file: "animal-chicken",   targetHeight: 0.45, position: [20.2, 0, 11.5], rotationY: 0.5, palette: { body: "#8b5a3c" }, isAnimal: true },
+  { file: "animal-chicken",   targetHeight: 0.6, position: [17.6, 0, 12.1], rotationY: 2.1, palette: { body: "#8b5a3c" }, isAnimal: true },
   { file: "Windmill.obj",     targetHeight: 7.8, position: [ 14, 0, -3], rotationY: 0, palette: { body: "#9a8a6f", roof: "#4a4a4a" }, spin: true },
   { file: "WaterTower.obj",   targetHeight: 7.5, position: [ 18, 0, -3], rotationY: 0, palette: { body: "#b89a7a", roof: "#6e5d4a" } },
   { file: "OpenBarn.obj",     targetHeight: 6.2, position: [ 22, 0,  4], rotationY: 0, palette: { body: "#d63a2a", roof: "#4a4a4a", trim: "#ffffff" } },
@@ -61,12 +61,17 @@ const FALLBACK_LAYOUT = [
   { file: "SmallBarn.obj",    targetHeight: 4.5, position: [  8, 0, -11], rotationY: 0, palette: { body: "#d63a2a", roof: "#4a4a4a", trim: "#ffffff" } },
   { file: "WaterTower.obj",   targetHeight: 7.5, position: [ 15, 0, -11], rotationY: 0, palette: { body: "#c4a87a", roof: "#7a6a52" } },
   { file: "Windmill.obj",     targetHeight: 7.8, position: [ 22, 0, -11], rotationY: 0, palette: { body: "#8a7a5f", roof: "#4a4a4a" }, spin: true },
-  { file: "trees9.obj",       targetHeight: 12.0, position: [-48, 0, -11], rotationY: 0, isTree: true },
-  { file: "trees9.obj",       targetHeight: 14.0, position: [-35, 0,  -8], rotationY: 1.2, isTree: true },
-  { file: "trees9.obj",       targetHeight: 11.0, position: [-45, 0,   0], rotationY: -0.8, isTree: true },
-  { file: "trees9.obj",       targetHeight: 13.5, position: [-32, 0,   4], rotationY: 0.5, isTree: true },
-  { file: "trees9.obj",       targetHeight: 12.5, position: [-42, 0,  10], rotationY: 2.1, isTree: true },
-  { file: "trees9.obj",       targetHeight: 13.0, position: [ 40, 0, -11], rotationY: 1.5, isTree: true },
+
+  // ── Trees (drawn as procedural trunk + stacked cones; see createTreeMesh)
+  { file: "tree_Mossy_Tr.obj",     targetHeight: 12.0, position: [-24, 0, -19], rotationY: 0, isTree: true },
+  { file: "tree_Walnut_L.obj",     targetHeight: 9.0, position: [-9, 0, -18], rotationY: 0.6, isTree: true },
+  { file: "tree_Sonnerat.obj",     targetHeight: 7.5, position: [5, 0, -19], rotationY: 1.8, isTree: true },
+  { file: "tree_Bark___S.obj",     targetHeight: 8.5, position: [18, 0, -18], rotationY: 2.6, isTree: true },
+  { file: "tree_Mossy_Tr.obj",     targetHeight: 11.0, position: [30, 0, -19], rotationY: 4.0, isTree: true },
+  { file: "tree_Walnut_L.obj",     targetHeight: 9.5, position: [-30, 0, -4], rotationY: 1.1, isTree: true },
+  { file: "tree_Bark___S.obj",     targetHeight: 8.0, position: [-27, 0, 4], rotationY: 3.3, isTree: true },
+  { file: "tree_Sonnerat.obj",     targetHeight: 7.0, position: [30, 0, 0], rotationY: 0.4, isTree: true },
+  { file: "tree_Walnut_L.obj",     targetHeight: 8.5, position: [33, 0, -8], rotationY: 5.1, isTree: true },
 ];
 
 // Fence line constants (mirror scene3d.js values)
@@ -243,14 +248,14 @@ function createAnimalMesh(targetHeight) {
 }
 
 function createTreeMesh(targetHeight) {
-  const trunkW = targetHeight * 0.15;
-  const trunkH = targetHeight * 0.4;
-  const leavesW = targetHeight * 0.6;
-  const leavesH = targetHeight * 0.6;
-  
+  // Trunk box + three stacked 8-sided cones (a stylised conifer). The colour
+  // heuristic in rasterise() paints everything above 35% height green.
+  const trunkW = targetHeight * 0.08;
+  const trunkH = targetHeight * 0.35;
+
   const vertices = [];
   const faces = [];
-  
+
   const tw = trunkW / 2;
   vertices.push(
     [-tw, 0, -tw], [tw, 0, -tw], [tw, 0, tw], [-tw, 0, tw],
@@ -261,19 +266,28 @@ function createTreeMesh(targetHeight) {
     [0,1,5],[0,5,4], [3,6,2],[3,7,6],
     [0,4,7],[0,7,3], [1,2,6],[1,6,5]
   );
-  
-  const lw = leavesW / 2;
-  const b = vertices.length;
-  vertices.push(
-    [-lw, trunkH, -lw], [lw, trunkH, -lw], [lw, trunkH, lw], [-lw, trunkH, lw],
-    [-lw, trunkH + leavesH, -lw], [lw, trunkH + leavesH, -lw], [lw, trunkH + leavesH, lw], [-lw, trunkH + leavesH, lw]
-  );
-  faces.push(
-    [b,b+2,b+1],[b,b+3,b+2], [b+4,b+5,b+6],[b+4,b+6,b+7],
-    [b,b+1,b+5],[b,b+5,b+4], [b+3,b+6,b+2],[b+3,b+7,b+6],
-    [b,b+4,b+7],[b,b+7,b+3], [b+1,b+2,b+6],[b+1,b+6,b+5]
-  );
-  
+
+  // Each tier: [base height, apex height, base radius] as fractions of targetHeight.
+  const tiers = [[0.30, 0.68, 0.30], [0.50, 0.86, 0.23], [0.68, 1.00, 0.15]];
+  const sides = 8;
+  for (const [y0, y1, r0] of tiers) {
+    const centre = vertices.length;
+    vertices.push([0, y0 * targetHeight, 0]);
+    const apex = vertices.length;
+    vertices.push([0, y1 * targetHeight, 0]);
+    const ring = vertices.length;
+    for (let i = 0; i < sides; i++) {
+      const a = (i / sides) * Math.PI * 2;
+      vertices.push([Math.cos(a) * r0 * targetHeight, y0 * targetHeight, Math.sin(a) * r0 * targetHeight]);
+    }
+    for (let i = 0; i < sides; i++) {
+      const p = ring + i;
+      const q = ring + ((i + 1) % sides);
+      faces.push([p, apex, q]);    // outward-facing side
+      faces.push([centre, p, q]);  // downward-facing base
+    }
+  }
+
   return { vertices, faces };
 }
 
@@ -503,7 +517,7 @@ export function initFallbackObjIntro(canvas) {
       const items = [{ ...layout, file, paletteRgb, mesh }];
 
       // Procedurally add blades for windmills so we don't spin the whole building
-      if ((layout.name || "").toLowerCase().includes("windmill")) {
+      if ((layout.name ?? layout.file ?? "").toLowerCase().includes("windmill")) {
         const span = layout.targetHeight * 0.38;
         const width = layout.targetHeight * 0.05;
         const hubY = layout.targetHeight * 0.75;

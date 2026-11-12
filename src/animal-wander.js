@@ -8,14 +8,14 @@
  * heading 0 facing +Z (the direction the FarmAnimals models face).
  */
 
-// Front fence line (mirrors FENCE_Z in scene3d.js) and the dirt lane beyond.
+// Front fence line (mirrors FARM.frontZ in farm-layout.js) and the road beyond.
 const FENCE_Z       = 9;
 export const PATH_Z = 14.5;
 
 // Open ground outside the front fence where the animals roam. It runs along
 // most of the fence and over the near edge of the lane; past ROAM_MAX_Z the
 // animals would drop out of the intro camera's view.
-const ROAM_AREA = { minX: -40, maxX: 40, minZ: FENCE_Z + 0.4, maxZ: 13.6 };
+const ROAM_AREA = { minX: -39, maxX: 39, minZ: FENCE_Z + 0.4, maxZ: 13.6 };
 
 // Per species: walking speed (units/s), step rate (steps per unit walked),
 // side-to-side sway per step, how far from its starting spot an animal may

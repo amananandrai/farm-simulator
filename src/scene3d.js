@@ -4,12 +4,12 @@ import { MTLLoader } from "three/addons/loaders/MTLLoader.js";
 import { OBJLoader } from "three/addons/loaders/OBJLoader.js";
 import { Sky } from "three/addons/objects/Sky.js";
 import * as SkeletonUtils from "three/addons/utils/SkeletonUtils.js";
-import { PATH_Z, createWalker, updateWalker } from "./animal-wander.js";
+import { createWalker, updateWalker } from "./animal-wander.js";
+import { CROP_PLOTS, FENCE_RUNS, GROUND_PATCHES, MODEL_LAYOUT, getCinematicPanCamera } from "./farm-layout.js";
 
 const OBJ_BASE_PATH     = "./assets/imported/quaternius/OBJ/";
 const FBX_BASE_PATH     = "./assets/imported/quaternius/FBX/";
 const ANIMALS_BASE_PATH = "./assets/imported/FarmAnimals_v1.1/";
-const TREE_PATH         = "./assets/imported/22-trees_9_obj/";
 
 // Sun direction shared by the sky shader and the shadow-casting light.
 export const SUN_PHI_DEG   = 45;
@@ -17,70 +17,6 @@ export const SUN_THETA_DEG = -30;
 
 // Model cache to prevent redundant network requests
 const modelCache = new Map();
-
-// Shared layout config consumed by both renderers (exported for intro-local-obj.js)
-export const MODEL_LAYOUT = [
-  // ── Front row ────────────────────────────────────────────────────────────────
-  { kind: "obj", name: "SmallBarn",    targetHeight: 4.5, position: [-16, 0,  2], rotationY: 0, palette: { body: "#d63a2a", roof: "#4a4a4a", trim: "#ffffff" } },
-  { kind: "obj", name: "Silo",         targetHeight: 6.5, position: [-13, 0, -5], rotationY: 0, palette: { body: "#e85a3a", roof: "#f4f4f4" } },
-  { kind: "obj", name: "Silo_House",   targetHeight: 5.8, position: [ -9, 0, -5], rotationY: 0, palette: { body: "#9db18d", roof: "#556b44" } },
-  { kind: "obj", name: "Barn",         targetHeight: 5.8, position: [ -7, 0,  3], rotationY: 0, palette: { body: "#d63a2a", roof: "#4a4a4a", trim: "#ffffff" } },
-  { kind: "fbx", name: "Pig",          targetHeight: 1.0, position: [-14, 0, 11.2], rotationY: 0.2, isAnimal: true },
-  { kind: "fbx", name: "Pig",          targetHeight: 0.8, position: [-16, 0, 10.4], rotationY: -0.5, isAnimal: true },
-  { kind: "fbx", name: "Pig",          targetHeight: 0.9, position: [-12.5, 0, 11.9], rotationY: 0.8, isAnimal: true },
-  { kind: "obj", name: "TowerWindmill",targetHeight: 8.5, position: [ -2, 0, -4], rotationY: 0, palette: { body: "#b08f61", roof: "#5c4f3e" } },
-  { kind: "fbx", name: "CowBlW",       targetHeight: 1.6, position: [-7, 0, 11.0], rotationY: 0.1, isAnimal: true },
-  { kind: "fbx", name: "CowBlW",       targetHeight: 1.4, position: [-4.6, 0, 11.6], rotationY: -0.2, isAnimal: true },
-  { kind: "fbx", name: "CowBlW",       targetHeight: 1.5, position: [-2.2, 0, 10.8], rotationY: 0.5, isAnimal: true },
-  { kind: "fbx", name: "CowBlW",       targetHeight: 1.2, position: [-0.4, 0, 11.7], rotationY: -0.8, isAnimal: true },
-  { kind: "obj", name: "BigBarn",      targetHeight: 7.2, position: [  3, 0,  4], rotationY: 0, palette: { body: "#d63a2a", roof: "#4a4a4a", trim: "#ffffff" } },
-  { kind: "fbx", name: "SheepWhite",   targetHeight: 1.1, position: [3.5, 0, 11.0], rotationY: -0.3, isAnimal: true },
-  { kind: "fbx", name: "SheepWhite",   targetHeight: 0.9, position: [5, 0, 10.3], rotationY: 0.4, isAnimal: true },
-  { kind: "fbx", name: "SheepWhite",   targetHeight: 1.0, position: [6.5, 0, 11.4], rotationY: -0.1, isAnimal: true },
-  { kind: "fbx", name: "SheepWhite",   targetHeight: 0.8, position: [4.8, 0, 12.0], rotationY: 0.6, isAnimal: true },
-  { kind: "obj", name: "Well",         targetHeight: 2.5, position: [  9, 0,  5], rotationY: 0, palette: { body: "#8f7c66", roof: "#a64937" } },
-  { kind: "fbx", name: "DuckWhite",    targetHeight: 0.5, position: [11, 0, 10.6], rotationY: 0.2, isAnimal: true },
-  { kind: "fbx", name: "DuckWhite",    targetHeight: 0.4, position: [12, 0, 11.2], rotationY: 0.8, isAnimal: true },
-  { kind: "fbx", name: "DuckWhite",    targetHeight: 0.5, position: [13, 0, 10.4], rotationY: -0.4, isAnimal: true },
-  { kind: "fbx", name: "DuckWhite",    targetHeight: 0.45, position: [11.6, 0, 12.0], rotationY: 1.2, isAnimal: true },
-  { kind: "fbx", name: "DuckWhite",    targetHeight: 0.4, position: [12.8, 0, 11.9], rotationY: -0.8, isAnimal: true },
-  { kind: "obj", name: "ChickenCoop",  targetHeight: 3.2, position: [ 11, 0,  6], rotationY: 0, palette: { body: "#c84832", roof: "#4a4a4a", trim: "#ffffff" } },
-  { kind: "fbx", name: "ChickenBrown", targetHeight: 0.6, position: [16.8, 0, 10.8], rotationY: -0.2, isAnimal: true },
-  { kind: "fbx", name: "ChickenBrown", targetHeight: 0.5, position: [18, 0, 11.6], rotationY: 1.5, isAnimal: true },
-  { kind: "fbx", name: "ChickenBrown", targetHeight: 0.55, position: [19.2, 0, 10.4], rotationY: -1.0, isAnimal: true },
-  { kind: "fbx", name: "ChickenBrown", targetHeight: 0.45, position: [20.2, 0, 11.5], rotationY: 0.5, isAnimal: true },
-  { kind: "fbx", name: "ChickenBrown", targetHeight: 0.6, position: [17.6, 0, 12.1], rotationY: 2.1, isAnimal: true },
-  { kind: "obj", name: "Windmill",     targetHeight: 7.8, position: [ 14, 0, -3], rotationY: 0, palette: { body: "#9a8a6f", roof: "#4a4a4a" } },
-  { kind: "obj", name: "WaterTower",   targetHeight: 7.5, position: [ 18, 0, -3], rotationY: 0, palette: { body: "#b89a7a", roof: "#6e5d4a" } },
-  { kind: "obj", name: "OpenBarn",     targetHeight: 6.2, position: [ 22, 0,  4], rotationY: 0, palette: { body: "#d63a2a", roof: "#4a4a4a", trim: "#ffffff" } },
-
-  // ── Back row (doubles the scene depth at Z = -11) ────────────────────────────
-  { kind: "obj", name: "OpenBarn",     targetHeight: 6.2, position: [-19, 0, -11], rotationY: 0, palette: { body: "#c84020", roof: "#3d3d3d", trim: "#f0f0f0" } },
-  { kind: "obj", name: "Silo_House",   targetHeight: 5.8, position: [-12, 0, -11], rotationY: 0, palette: { body: "#8ab07e", roof: "#4a5e35" } },
-  { kind: "obj", name: "Barn",         targetHeight: 5.8, position: [ -5, 0, -11], rotationY: 0, palette: { body: "#bf3525", roof: "#424242", trim: "#f8f8f8" } },
-  { kind: "obj", name: "TowerWindmill",targetHeight: 8.5, position: [  2, 0, -11], rotationY: 0, palette: { body: "#c4a26e", roof: "#6e5f4a" } },
-  { kind: "obj", name: "SmallBarn",    targetHeight: 4.5, position: [  8, 0, -11], rotationY: 0, palette: { body: "#d63a2a", roof: "#4a4a4a", trim: "#ffffff" } },
-  { kind: "obj", name: "WaterTower",   targetHeight: 7.5, position: [ 15, 0, -11], rotationY: 0, palette: { body: "#c4a87a", roof: "#7a6a52" } },
-  { kind: "obj", name: "Windmill",     targetHeight: 7.8, position: [ 22, 0, -11], rotationY: 0, palette: { body: "#8a7a5f", roof: "#4a4a4a" } },
-
-  // ── Trees: one variant per entry, split out of trees9.obj by scripts/split-trees.js ──
-  { kind: "obj", name: "tree_Mossy_Tr", targetHeight: 12.0, position: [-24, 0, -19], rotationY: 0, customPath: TREE_PATH, mtl: "trees9", isTree: true },
-  { kind: "obj", name: "tree_Walnut_L", targetHeight: 9.0, position: [-9, 0, -18], rotationY: 0.6, customPath: TREE_PATH, mtl: "trees9", isTree: true },
-  { kind: "obj", name: "tree_Sonnerat", targetHeight: 7.5, position: [5, 0, -19], rotationY: 1.8, customPath: TREE_PATH, mtl: "trees9", isTree: true },
-  { kind: "obj", name: "tree_Bark___S", targetHeight: 8.5, position: [18, 0, -18], rotationY: 2.6, customPath: TREE_PATH, mtl: "trees9", isTree: true },
-  { kind: "obj", name: "tree_Mossy_Tr", targetHeight: 11.0, position: [30, 0, -19], rotationY: 4.0, customPath: TREE_PATH, mtl: "trees9", isTree: true },
-  { kind: "obj", name: "tree_Walnut_L", targetHeight: 9.5, position: [-30, 0, -4], rotationY: 1.1, customPath: TREE_PATH, mtl: "trees9", isTree: true },
-  { kind: "obj", name: "tree_Bark___S", targetHeight: 8.0, position: [-27, 0, 4], rotationY: 3.3, customPath: TREE_PATH, mtl: "trees9", isTree: true },
-  { kind: "obj", name: "tree_Sonnerat", targetHeight: 7.0, position: [30, 0, 0], rotationY: 0.4, customPath: TREE_PATH, mtl: "trees9", isTree: true },
-  { kind: "obj", name: "tree_Walnut_L", targetHeight: 8.5, position: [33, 0, -8], rotationY: 5.1, customPath: TREE_PATH, mtl: "trees9", isTree: true },
-];
-
-// Two parallel fence lines: one in front of the front row (Z=9), one between rows (Z=-2).
-export const FENCE_Z         =  9;   // front fence — between camera and front buildings
-export const FENCE_Z_BACK    = -2;   // back fence  — between front and back building rows
-export const FENCE_TILE_W    = 4.0;  // approximate tile footprint width (overridden at runtime)
-export const FENCE_START_X   = -50;
-export const FENCE_END_X     =  50;
 
 // ─── Material helpers ────────────────────────────────────────────────────────
 
@@ -501,65 +437,39 @@ function addSky(scene, sunLight) {
   uniforms["sunPosition"].value.copy(sun);
 
   // Sync directional light to sky sun
-  sunLight.position.set(sun.x * 30, sun.y * 30, sun.z * 30);
+  sunLight.position.set(sun.x * 70, sun.y * 70, sun.z * 70 - 8);
+  sunLight.target.position.set(0, 0, -8);
+  sunLight.target.updateMatrixWorld();
 }
 
 function addGround(scene) {
-  // Base grass
+  // Base grass, wide enough that the camera never sees its edge
   const ground = new THREE.Mesh(
-    new THREE.PlaneGeometry(120, 80),
+    new THREE.PlaneGeometry(600, 400),
     new THREE.MeshStandardMaterial({ color: 0x7ab356, roughness: 0.95, metalness: 0.01 }),
   );
   ground.rotation.x = -Math.PI / 2;
+  ground.position.set(0, 0, -10);
   ground.receiveShadow = true;
   scene.add(ground);
 
-  // Field overlay — slightly raised to avoid z-fighting
-  const field = new THREE.Mesh(
-    new THREE.PlaneGeometry(70, 30),
-    new THREE.MeshStandardMaterial({ color: 0x5e8a3a, roughness: 0.96, metalness: 0.0 }),
-  );
-  field.rotation.x = -Math.PI / 2;
-  field.position.set(0, 0.01, 0);
-  field.receiveShadow = true;
-  scene.add(field);
-
-  // Dirt path — a lane running parallel to the fences (along X axis), in front
-  // of the meadow. PlaneGeometry(width=X, height=Z); after rotation.x=-PI/2 the
-  // second dimension becomes the Z extent on the ground.
-  const pathMat = new THREE.MeshStandardMaterial({ color: 0xc4a86a, roughness: 0.98, metalness: 0.0 });
-  const path = new THREE.Mesh(new THREE.PlaneGeometry(100, 3.5), pathMat);
-  path.rotation.x = -Math.PI / 2;
-  path.position.set(0, 0.02, PATH_Z);
-  path.receiveShadow = true;
-  scene.add(path);
-
-  // Wheel-track ruts running parallel to the path
-  const rutMat = new THREE.MeshStandardMaterial({ color: 0xb08848, roughness: 0.99, metalness: 0.0 });
-  for (const side of [-0.9, 0.9]) {
-    const rut = new THREE.Mesh(new THREE.PlaneGeometry(100, 0.6), rutMat);
-    rut.rotation.x = -Math.PI / 2;
-    rut.position.set(0, 0.03, PATH_Z + side);
-    rut.receiveShadow = true;
-    scene.add(rut);
+  // Lanes, aprons, wheel tracks and crop soil, straight from the shared layout.
+  // Each kind sits at its own height so overlapping patches never z-fight.
+  const kinds = {
+    dirt: { y: 0.02, material: new THREE.MeshStandardMaterial({ color: 0xc4a86a, roughness: 0.98, metalness: 0 }) },
+    rut:  { y: 0.03, material: new THREE.MeshStandardMaterial({ color: 0xb08848, roughness: 0.99, metalness: 0 }) },
+    soil: { y: 0.04, material: new THREE.MeshStandardMaterial({ color: 0x6e4a2c, roughness: 1.0,  metalness: 0 }) },
+  };
+  for (const { x0, x1, z0, z1, kind } of GROUND_PATCHES) {
+    const { y, material } = kinds[kind];
+    const patch = new THREE.Mesh(new THREE.PlaneGeometry(x1 - x0, z1 - z0), material);
+    patch.rotation.x = -Math.PI / 2;
+    patch.position.set((x0 + x1) / 2, y, (z0 + z1) / 2);
+    patch.receiveShadow = true;
+    scene.add(patch);
   }
 
-  // Side (vertical) dirt paths running along Z axis to completely frame the layout
-  for (const sideX of [FENCE_START_X - 2, FENCE_END_X + 2]) {
-    const sidePath = new THREE.Mesh(new THREE.PlaneGeometry(3.5, 30), pathMat);
-    sidePath.rotation.x = -Math.PI / 2;
-    sidePath.position.set(sideX, 0.02, 3); // Roughly centered front-to-back
-    sidePath.receiveShadow = true;
-    scene.add(sidePath);
-    
-    for (const sideOff of [-0.9, 0.9]) {
-      const sideRut = new THREE.Mesh(new THREE.PlaneGeometry(0.6, 30), rutMat);
-      sideRut.rotation.x = -Math.PI / 2;
-      sideRut.position.set(sideX + sideOff, 0.03, 3);
-      sideRut.receiveShadow = true;
-      scene.add(sideRut);
-    }
-  }
+  CROP_PLOTS.forEach((plot) => addCropRows(scene, plot));
 
   // Ground-contact shadow planes under each building (fake AO blobs). Animals
   // move, so they rely on their real cast shadows instead.
@@ -575,9 +485,45 @@ function addGround(scene) {
     const r = Math.max(1.2, targetHeight * 0.28);
     const blob = new THREE.Mesh(new THREE.CircleGeometry(r, 18), aoMat);
     blob.rotation.x = -Math.PI / 2;
-    blob.position.set(position[0], 0.03, position[2]);
+    blob.position.set(position[0], 0.05, position[2]);
     scene.add(blob);
   });
+}
+
+/** Raised ridges with a line of plants along each, running front to back. */
+function addCropRows(scene, { x0, x1, z0, z1, crop }) {
+  const ROW_GAP = 1.4, PLANT_GAP = 1.1, MARGIN = 0.7;
+  const rows   = Math.max(1, Math.floor((x1 - x0 - MARGIN * 2) / ROW_GAP) + 1);
+  const perRow = Math.max(1, Math.floor((z1 - z0 - MARGIN * 2) / PLANT_GAP) + 1);
+  const startX = (x0 + x1) / 2 - ((rows - 1) * ROW_GAP) / 2;
+  const startZ = (z0 + z1) / 2 - ((perRow - 1) * PLANT_GAP) / 2;
+
+  const ridges = new THREE.InstancedMesh(
+    new THREE.BoxGeometry(0.7, 0.16, z1 - z0 - MARGIN),
+    new THREE.MeshStandardMaterial({ color: 0x5a3a20, roughness: 1 }),
+    rows,
+  );
+  const plants = new THREE.InstancedMesh(
+    new THREE.ConeGeometry(0.34, 0.8, 6),
+    new THREE.MeshStandardMaterial({ color: crop, roughness: 0.9, flatShading: true }),
+    rows * perRow,
+  );
+  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), v = new THREE.Vector3(), sc = new THREE.Vector3();
+  for (let r = 0; r < rows; r++) {
+    const x = startX + r * ROW_GAP;
+    ridges.setMatrixAt(r, m.makeTranslation(x, 0.1, (z0 + z1) / 2));
+    for (let i = 0; i < perRow; i++) {
+      const size = 0.8 + Math.random() * 0.45;
+      q.setFromAxisAngle(THREE.Object3D.DEFAULT_UP, Math.random() * Math.PI);
+      v.set(x + (Math.random() - 0.5) * 0.15, 0.18 + 0.4 * size, startZ + i * PLANT_GAP);
+      plants.setMatrixAt(r * perRow + i, m.compose(v, q, sc.setScalar(size)));
+    }
+  }
+  for (const mesh of [ridges, plants]) {
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    scene.add(mesh);
+  }
 }
 
 function addGroundBounceFill(scene) {
@@ -588,7 +534,7 @@ function addGroundBounceFill(scene) {
 }
 
 async function buildAllFenceLines(scene) {
-  // Load Fence tile once then clone it across both fence lines (front + back).
+  // Load the fence tile once, then clone it along every run of the perimeter.
   let fenceMesh;
   try {
     fenceMesh = await loadOBJModel("Fence");
@@ -606,32 +552,20 @@ async function buildAllFenceLines(scene) {
   prepareObject(fenceMesh);
   normalizeObjectHeight(fenceMesh, 1.8);
 
-  // Place tiles along both front and back horizontal fence lines
-  for (const fenceZ of [FENCE_Z, FENCE_Z_BACK]) {
-    let x = FENCE_START_X;
-    while (x <= FENCE_END_X) {
-      const tile   = fenceMesh.clone(true);
+  // Lay whole tiles along each run, stretched slightly so the run ends
+  // exactly at its corner or gate post.
+  for (const [x1, z1, x2, z2] of FENCE_RUNS) {
+    const length = Math.hypot(x2 - x1, z2 - z1);
+    const count  = Math.max(1, Math.round(length / tileWidth));
+    const step   = length / count;
+    for (let i = 0; i < count; i++) {
+      const t      = (i + 0.5) / count;
       const holder = new THREE.Group();
-      holder.position.set(x + tileWidth * 0.5, 0, fenceZ);
-      holder.rotation.y = 0;
-      holder.add(tile);
+      holder.position.set(x1 + (x2 - x1) * t, 0, z1 + (z2 - z1) * t);
+      holder.rotation.y = -Math.atan2(z2 - z1, x2 - x1);
+      holder.scale.x = step / tileWidth;
+      holder.add(fenceMesh.clone(true));
       scene.add(holder);
-      x += tileWidth;
-    }
-  }
-
-  // Add vertical (side) fences to enclose the side boundaries
-  for (const fenceX of [FENCE_START_X, FENCE_END_X]) {
-    // Start overlapping the back fence and run to the front fence
-    let z = FENCE_Z_BACK;
-    while (z <= FENCE_Z) {
-      const tile   = fenceMesh.clone(true);
-      const holder = new THREE.Group();
-      holder.position.set(fenceX, 0, z + tileWidth * 0.5);
-      holder.rotation.y = Math.PI / 2; // Rotate 90 degrees to face sideways
-      holder.add(tile);
-      scene.add(holder);
-      z += tileWidth;
     }
   }
 }
@@ -640,7 +574,7 @@ async function populateModels(scene, spinTargets, walkers, onProgress) {
   let loaded = 0;
   const animalLoadStatus = [];
 
-  // Build both fence lines from a single OBJ load
+  // Build the perimeter fence from a single OBJ load
   await buildAllFenceLines(scene);
 
   await Promise.all(
@@ -697,29 +631,6 @@ function ease(t) {
 
 function easeOut(t) {
   return 1 - (1 - t) * (1 - t);
-}
-
-/** Three-phase sweep: left → right → left → ease to centre and hold */
-function getCinematicPanCamera(frameTime) {
-  const duration = 18000;
-  const t        = Math.min(1, frameTime / duration);
-  function smooth(x) { return x * x * (3 - 2 * x); }
-
-  let trackX;
-  if (t < 0.4) {
-    trackX = -20 + 42 * smooth(t / 0.4);         // left → right
-  } else if (t < 0.8) {
-    trackX = 22 - 42 * smooth((t - 0.4) / 0.4);  // right → left
-  } else {
-    trackX = -20 + 20 * smooth((t - 0.8) / 0.2); // ease back to centre
-  }
-
-  // Camera sits in front of the scene (positive Z), slightly offset left of target
-  // for a natural three-quarter viewing angle. Y=10 gives an immersive ground-level feel.
-  return {
-    pos:    [trackX - 6, 10, 22],
-    target: [trackX,      2,  0],
-  };
 }
 
 /** Alternate: four-shot cinematic sequence */
@@ -801,12 +712,12 @@ export function initFarm3DScene(canvas, onLoadingProgress) {
   sunLight.castShadow = true;
   sunLight.shadow.mapSize.set(2048, 2048);
   // Widened frustum to cover the full scene extent
-  sunLight.shadow.camera.left   = -36;
-  sunLight.shadow.camera.right  =  36;
-  sunLight.shadow.camera.top    =  28;
-  sunLight.shadow.camera.bottom = -28;
+  sunLight.shadow.camera.left   = -58;
+  sunLight.shadow.camera.right  =  58;
+  sunLight.shadow.camera.top    =  42;
+  sunLight.shadow.camera.bottom = -42;
   sunLight.shadow.camera.near   =  0.5;
-  sunLight.shadow.camera.far    = 100;
+  sunLight.shadow.camera.far    = 160;
   sunLight.shadow.bias          = -0.0003;
   scene.add(sunLight);
 

@@ -30,8 +30,14 @@ const RED_BARN = { body: "#d63a2a", roof: "#4a4a4a", trim: "#ffffff" };
 
 const building = (name, targetHeight, x, z, palette) =>
   ({ kind: "obj", name, targetHeight, position: [x, 0, z], rotationY: 0, palette });
-const animal = (name, targetHeight, x, z, rotationY) =>
-  ({ kind: "fbx", name, targetHeight, position: [x, 0, z], rotationY, isAnimal: true });
+// build: a key into animal-builds.json (which breed and individual). The
+// species is the part before the dash; targetHeight is only used by the
+// Canvas fallback, which draws a simple stand-in.
+const STAND_IN_HEIGHT = { cow: 1.5, pig: 0.9, sheep: 1.0, goat: 0.9, chicken: 0.5 };
+const animal = (build, x, z, rotationY) => {
+  const name = build.split("-")[0];
+  return { kind: "animal", name, build, targetHeight: STAND_IN_HEIGHT[name], position: [x, 0, z], rotationY, isAnimal: true };
+};
 // preset: an ez-tree preset name; seed picks the individual tree.
 const tree = (preset, seed, targetHeight, x, z, rotationY) =>
   ({ kind: "tree", name: "tree", preset, seed, targetHeight, position: [x, 0, z], rotationY, isTree: true });
@@ -55,27 +61,25 @@ export const MODEL_LAYOUT = [
   building("WaterTower",    7.5,  27, -14, { body: "#b89a7a", roof: "#6e5d4a" }),
 
   // ── Animals: start spread along the pasture outside the front fence ─────────
-  animal("Pig", 1.0, -30.0, 11.2,  0.2),
-  animal("Pig", 0.8, -28.0, 10.4, -0.5),
-  animal("Pig", 0.9, -26.0, 11.9,  0.8),
-  animal("CowBlW", 1.6, -18.0, 11.0,  0.1),
-  animal("CowBlW", 1.4, -15.0, 11.6, -0.2),
-  animal("CowBlW", 1.5, -12.0, 10.8,  0.5),
-  animal("CowBlW", 1.2,  -9.0, 11.7, -0.8),
-  animal("SheepWhite", 1.1,  7.0, 11.0, -0.3),
-  animal("SheepWhite", 0.9,  9.0, 10.3,  0.4),
-  animal("SheepWhite", 1.0, 11.0, 11.4, -0.1),
-  animal("SheepWhite", 0.8, 13.0, 12.0,  0.6),
-  animal("DuckWhite", 0.5,  18.0, 10.6,  0.2),
-  animal("DuckWhite", 0.4,  19.0, 11.2,  0.8),
-  animal("DuckWhite", 0.5,  20.0, 10.4, -0.4),
-  animal("DuckWhite", 0.45, 18.6, 12.0,  1.2),
-  animal("DuckWhite", 0.4,  19.8, 11.9, -0.8),
-  animal("ChickenBrown", 0.6,  27.0, 10.8, -0.2),
-  animal("ChickenBrown", 0.5,  28.5, 11.6,  1.5),
-  animal("ChickenBrown", 0.55, 30.0, 10.4, -1.0),
-  animal("ChickenBrown", 0.45, 31.5, 11.5,  0.5),
-  animal("ChickenBrown", 0.6,  29.0, 12.1,  2.1),
+  animal("pig-largewhite", -30.0, 11.2,  0.2),
+  animal("pig-largewhite", -28.0, 10.4, -0.5),
+  animal("pig-largewhite", -26.0, 11.9,  0.8),
+  animal("cow-holstein", -18.0, 11.0,  0.1),
+  animal("cow-hereford", -15.0, 11.6, -0.2),
+  animal("cow-holstein", -12.0, 10.8,  0.5),
+  animal("cow-hereford",  -9.0, 11.7, -0.8),
+  animal("sheep-whiteface",  7.0, 11.0, -0.3),
+  animal("sheep-suffolk",    9.0, 10.3,  0.4),
+  animal("sheep-whiteface", 11.0, 11.4, -0.1),
+  animal("sheep-suffolk",   13.0, 12.0,  0.6),
+  animal("goat-saanen", 18.0, 10.6,  0.2),
+  animal("goat-saanen", 20.0, 11.6, -0.4),
+  animal("goat-saanen", 22.0, 10.8,  1.2),
+  animal("chicken-red",     27.0, 10.8, -0.2),
+  animal("chicken-leghorn", 28.5, 11.6,  1.5),
+  animal("chicken-red",     30.0, 10.4, -1.0),
+  animal("chicken-leghorn", 31.5, 11.5,  0.5),
+  animal("chicken-red",     29.0, 12.1,  2.1),
 
   // ── Trees: a windbreak behind the back fence and a few down each side, all
   //    outside the yard so they never hide a building ───────────────────────────

@@ -18,11 +18,11 @@ const SUN_DIR = (() => {
 // Body colour per species: the shared layout leaves animal colours to the
 // FBX materials, which this renderer doesn't load.
 const ANIMAL_COLORS = {
-  Pig:          "#f5c4d0",
-  CowBlW:       "#4a3428",
-  SheepWhite:   "#f0f0e8",
-  DuckWhite:    "#f8f8f0",
-  ChickenBrown: "#8b5a3c",
+  pig:     "#f5c4d0",
+  cow:     "#4a3428",
+  sheep:   "#f0f0e8",
+  goat:    "#e8e2d4",
+  chicken: "#8b5a3c",
 };
 
 const LAYOUT = MODEL_LAYOUT.map((item) => ({ ...item, file: `${item.name}.obj` }));

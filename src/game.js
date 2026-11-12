@@ -2868,7 +2868,7 @@ function tryInitRuntime3D() {
     return;
   }
 
-  import("./scene3d.js?v=5")
+  import("./scene3d.js?v=6")
     .then(({ initFarm3DScene }) => {
       const progressBarFillEl = document.getElementById("progressBarFill");
       const progressBarContainerEl = document.getElementById("progressBarContainer");
@@ -2897,7 +2897,7 @@ function tryInitRuntime3D() {
       }
 
       try {
-        const { initFallbackObjIntro } = await import("./intro-local-obj.js?v=3");
+        const { initFallbackObjIntro } = await import("./intro-local-obj.js?v=4");
         farm3DScene = initFallbackObjIntro(scene3dCanvas);
         window.addEventListener("resize", () => {
           farm3DScene?.resize();

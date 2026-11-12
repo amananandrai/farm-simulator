@@ -17,15 +17,16 @@ export const PATH_Z = 14.5;
 // animals would drop out of the intro camera's view.
 const ROAM_AREA = { minX: -39, maxX: 39, minZ: FENCE_Z + 0.4, maxZ: 13.6 };
 
-// Per species: walking speed (units/s), step rate (steps per unit walked),
-// side-to-side sway per step, how far from its starting spot an animal may
-// roam along the fence, and how often it breaks into a trot.
+// Per species: walking speed (m/s), body radius (half its length, for spacing),
+// step rate and sway (only used by the Canvas fallback's stand-in gait), how
+// far from its starting spot an animal may roam along the fence, and how often
+// it breaks into a trot.
 const SPECIES = {
-  Pig:          { speed: 0.55, stepRate: 2.6, sway: 0.05, roam: 11, trotChance: 0.20 },
-  CowBlW:       { speed: 0.60, stepRate: 1.6, sway: 0.03, roam: 16, trotChance: 0.05 },
-  SheepWhite:   { speed: 0.60, stepRate: 2.4, sway: 0.04, roam: 13, trotChance: 0.12 },
-  DuckWhite:    { speed: 0.45, stepRate: 6.0, sway: 0.14, roam:  8, trotChance: 0.20 },
-  ChickenBrown: { speed: 0.70, stepRate: 5.0, sway: 0.08, roam: 10, trotChance: 0.30 },
+  pig:     { speed: 0.70, radius: 0.70, stepRate: 2.6, sway: 0.05, roam: 11, trotChance: 0.15 },
+  cow:     { speed: 0.80, radius: 1.15, stepRate: 1.6, sway: 0.03, roam: 16, trotChance: 0.04 },
+  sheep:   { speed: 0.70, radius: 0.65, stepRate: 2.4, sway: 0.04, roam: 13, trotChance: 0.10 },
+  goat:    { speed: 0.80, radius: 0.60, stepRate: 2.6, sway: 0.04, roam: 12, trotChance: 0.15 },
+  chicken: { speed: 0.45, radius: 0.22, stepRate: 5.0, sway: 0.08, roam: 10, trotChance: 0.25 },
 };
 
 const randRange = (min, max) => min + Math.random() * (max - min);
@@ -39,12 +40,15 @@ function wrapAngle(a) {
 
 /**
  * @param {object} opts
- * @param {string} opts.species  Key into SPECIES (e.g. "CowBlW")
+ * @param {string} opts.species  Key into SPECIES (e.g. "cow")
  * @param {number} opts.x, opts.z, opts.heading  Starting pose
  * @param {number} opts.height   Model height (scales bob and step rate)
- * @param {number} opts.radius   Half the model's longest horizontal side
+ * @param {number} [opts.radius] Half the model's longest horizontal side
+ *                                (defaults to the species' own)
  */
 export function createWalker({ species, x, z, heading, height, radius }) {
+  const kind = SPECIES[species] ?? SPECIES.sheep;
+  radius ??= kind.radius;
   // Keep the body clear of the fence. Using 80% of the half-length lets a
   // nose poke through the rails, which reads as grazing, not clipping.
   const inset = radius * 0.8;
@@ -52,7 +56,6 @@ export function createWalker({ species, x, z, heading, height, radius }) {
     minX: ROAM_AREA.minX + inset, maxX: ROAM_AREA.maxX - inset,
     minZ: ROAM_AREA.minZ + inset, maxZ: ROAM_AREA.maxZ - inset,
   };
-  const kind = SPECIES[species] ?? SPECIES.SheepWhite;
   // Scatter the starting pose a little so each visit opens on a different
   // arrangement of the herd.
   return {

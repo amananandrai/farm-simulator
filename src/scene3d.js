@@ -1,15 +1,15 @@
 import * as THREE from "three";
-import { FBXLoader } from "three/addons/loaders/FBXLoader.js";
 import { MTLLoader } from "three/addons/loaders/MTLLoader.js";
 import { OBJLoader } from "three/addons/loaders/OBJLoader.js";
 import { Sky } from "three/addons/objects/Sky.js";
-import * as SkeletonUtils from "three/addons/utils/SkeletonUtils.js";
 import { Tree } from "@dgreenheck/ez-tree";
+import { createAnimal } from "procedural-animals";
 import { createWalker, updateWalker } from "./animal-wander.js";
 import { CROP_PLOTS, FENCE_RUNS, GROUND_PATCHES, MODEL_LAYOUT, getCinematicPanCamera } from "./farm-layout.js";
 
 const OBJ_BASE_PATH     = "./assets/imported/quaternius/OBJ/";
-const ANIMALS_BASE_PATH = "./assets/imported/FarmAnimals_v1.1/";
+const ANIMAL_BUILDS_URL = "./src/animal-builds.json";
+const ANIMAL_BAKE_PATH  = "./assets/generated/animals/";
 
 // Sun direction shared by the sky shader and the shadow-casting light.
 export const SUN_PHI_DEG   = 45;
@@ -166,15 +166,13 @@ function placeObject(scene, object, layout, spinTargets, walkers) {
   scene.add(holder);
 
   if (layout.isAnimal) {
-    // Footprint from the normalised model: animals face +Z, so size.z is body length.
-    const size = new THREE.Box3().setFromObject(object).getSize(new THREE.Vector3());
+    // Only reached when an animal failed to load: its box stand-in wanders too.
     const walker = createWalker({
       species: layout.name,
       x: layout.position[0],
       z: layout.position[2],
       heading: layout.rotationY,
       height: layout.targetHeight,
-      radius: Math.max(size.x, size.z) * 0.5,
     });
     walkers.push({ walker, holder, body });
   }
@@ -235,117 +233,44 @@ function loadOBJModel(name) {
   return promise.then((obj) => obj.clone(true));
 }
 
-function loadFBXModel(name, isAnimal = false) {
-  const fullPath = `${ANIMALS_BASE_PATH}${name}.fbx`;
-  const cacheKey = `fbx:${fullPath}`;
+// ─── Animals ─────────────────────────────────────────────────────────────────
 
-  if (modelCache.has(cacheKey)) {
-    return modelCache.get(cacheKey).then((object) => {
-      return isAnimal ? SkeletonUtils.clone(object) : object.clone(true);
-    });
+let animalBuilds = null;       // Promise of animal-builds.json
+const animalBakes = new Map(); // build key → Promise<ArrayBuffer>
+
+/**
+ * Animals come from procedural-animals: sculpted, skinned bodies with fur and
+ * feathers and real walking gaits. Each breed is baked to a .animal file at
+ * build time (scripts/bake-animals.mjs) so it loads in milliseconds; if a bake
+ * is missing, the same individual is built here at a lighter tier instead.
+ */
+async function loadAnimal(layout, walker) {
+  animalBuilds ??= fetch(ANIMAL_BUILDS_URL).then((res) => res.json());
+  const { species, ...spec } = (await animalBuilds).builds[layout.build];
+  const placement = {
+    position: new THREE.Vector3(walker.x, 0, walker.z),
+    heading: walker.heading,
+    worker: false, // module workers can't see the page's import map
+  };
+
+  if (!animalBakes.has(layout.build)) {
+    animalBakes.set(layout.build, fetch(`${ANIMAL_BAKE_PATH}${layout.build}.animal`).then((res) => {
+      if (!res.ok) throw new Error(`no bake for ${layout.build} (${res.status})`);
+      return res.arrayBuffer();
+    }));
   }
-
-  console.log(`Loading FBX: ${fullPath}`);
-
-  const promise = new Promise((resolve, reject) => {
-    const loader = new FBXLoader();
-    loader.load(
-      fullPath,
-      (object) => {
-        console.log(`✓ FBX loaded: ${name}`);
-
-        // Patch materials once for the cached template
-        if (isAnimal) {
-          // Quaternius animals are often exported at 1cm = 1unit. 0.8 is roughly 80cm.
-          object.scale.setScalar(0.85);
-          object.traverse((child) => {
-            if (child.isMesh || child.isSkinnedMesh) {
-              child.castShadow = true;
-              child.receiveShadow = true;
-
-              const fixMat = (mat) => {
-                if (!mat) {
-                  return new THREE.MeshStandardMaterial({
-                    color: 0xc8a87a,
-                    roughness: 0.82,
-                    metalness: 0.02,
-                    wireframe: false,
-                    transparent: false,
-                    opacity: 1.0,
-                    depthWrite: true,
-                    side: THREE.FrontSide,
-                  });
-                }
-                mat.wireframe = false;
-                mat.transparent = false;
-                mat.opacity = 1.0;
-                mat.depthWrite = true;
-                mat.side = Math.max(mat.side || 0, THREE.FrontSide);
-                mat.needsUpdate = true;
-                return mat;
-              };
-
-              if (Array.isArray(child.material)) {
-                child.material = child.material.map(fixMat);
-              } else {
-                child.material = fixMat(child.material);
-              }
-            }
-          });
-        } else {
-          object.traverse((child) => {
-            if (child.isMesh) {
-              if (!child.material || (Array.isArray(child.material) && child.material.length === 0)) {
-                child.material = new THREE.MeshStandardMaterial({
-                  color: 0xa67a4f,
-                  roughness: 0.8,
-                  metalness: 0.1,
-                });
-              }
-              if (Array.isArray(child.material)) {
-                child.material = child.material.map(
-                  (mat) => mat || new THREE.MeshStandardMaterial({ color: 0xa67a4f, roughness: 0.8, metalness: 0.1 }),
-                );
-              }
-            }
-          });
-        }
-
-        resolve(object);
-      },
-      (progress) => {
-        if (progress.lengthComputable) {
-          const percent = ((progress.loaded / progress.total) * 100).toFixed(1);
-          console.log(`  Loading ${name}: ${percent}%`);
-        }
-      },
-      (error) => {
-        console.error(`❌ Failed to load FBX: ${fullPath}`, error);
-        reject(error);
-      },
-    );
-  });
-
-  modelCache.set(cacheKey, promise);
-  return promise.then((object) =>
-    isAnimal ? SkeletonUtils.clone(object) : object.clone(true),
-  );
+  try {
+    return await createAnimal(species, { ...placement, baked: await animalBakes.get(layout.build) });
+  } catch (err) {
+    console.warn(`[scene3d] Building ${layout.build} in the browser:`, err.message || err);
+    return createAnimal(species, { ...placement, ...spec, quality: "crowd" });
+  }
 }
 
 function createFallbackMesh(layout) {
-  // Create animal-specific fallback colors
-  const animalColors = {
-    'Pig': 0xf5c4d4,
-    'CowBlW': 0xffffff,
-    'SheepWhite': 0xf8f8f8,
-    'ChickenBrown': 0x8b4513,
-    'DuckWhite': 0xfafafa,
-  };
-  
-  const color = layout.isAnimal && animalColors[layout.name] 
-    ? animalColors[layout.name] 
-    : 0xa67a4f;
-  
+  const animalColors = { pig: 0xf5c4d4, cow: 0xffffff, sheep: 0xf8f8f8, goat: 0xe8e2d4, chicken: 0x8b4513 };
+  const color = layout.isAnimal ? animalColors[layout.name] ?? 0xc8b4aa : 0xa67a4f;
+
   // Animals get a body-shaped box (longer along +Z, their facing direction).
   const h = layout.targetHeight;
   const mesh = new THREE.Mesh(
@@ -537,7 +462,6 @@ async function buildAllFenceLines(scene) {
 
 async function populateModels(scene, spinTargets, walkers, trees, onProgress) {
   let loaded = 0;
-  const animalLoadStatus = [];
 
   // Build the perimeter fence from a single OBJ load
   await buildAllFenceLines(scene);
@@ -545,27 +469,28 @@ async function populateModels(scene, spinTargets, walkers, trees, onProgress) {
   await Promise.all(
     MODEL_LAYOUT.map(async (layout) => {
       try {
-        const object = layout.isTree ? growTree(layout)
-          : layout.kind === "obj" ? await loadOBJModel(layout.name)
-          : await loadFBXModel(layout.name, layout.isAnimal);
-        if (layout.isTree) trees.push(object);
-        
-        // Log successful animal loads
         if (layout.isAnimal) {
-          console.log(`✓ Successfully placed animal: ${layout.name} at position`, layout.position);
-          animalLoadStatus.push({ name: layout.name, status: 'success' });
+          const walker = createWalker({
+            species: layout.name,
+            x: layout.position[0],
+            z: layout.position[2],
+            heading: layout.rotationY,
+            height: layout.targetHeight,
+          });
+          const animal = await loadAnimal(layout, walker);
+          // The intro camera never gets close enough to see individual fur
+          // shells, and drawing them for the whole herd costs about a third
+          // of the frame, so keep the coat at its lightest setting.
+          animal.setQuality("crowd");
+          scene.add(animal.object); // lives in scene space; the library poses it
+          walkers.push({ walker, animal, grazing: false });
+        } else {
+          const object = layout.isTree ? growTree(layout) : await loadOBJModel(layout.name);
+          if (layout.isTree) trees.push(object);
+          placeObject(scene, object, layout, spinTargets, walkers);
         }
-        
-        placeObject(scene, object, layout, spinTargets, walkers);
       } catch (err) {
         console.warn(`Falling back for ${layout.name}:`, err);
-        
-        // More descriptive error for animals
-        if (layout.isAnimal) {
-          console.error(`❌ Failed to load animal FBX: ${layout.name}`, err.message || err);
-          animalLoadStatus.push({ name: layout.name, status: 'failed', error: err.message });
-        }
-        
         placeObject(scene, createFallbackMesh(layout), layout, spinTargets, walkers);
       }
       loaded += 1;
@@ -573,20 +498,6 @@ async function populateModels(scene, spinTargets, walkers, trees, onProgress) {
     }),
   );
   
-  // Summary of animal loading
-  if (animalLoadStatus.length > 0) {
-    console.log('\n=== Farm Animals Loading Summary ===');
-    animalLoadStatus.forEach(({ name, status, error }) => {
-      if (status === 'success') {
-        console.log(`✓ ${name}: Loaded successfully`);
-      } else {
-        console.log(`❌ ${name}: Failed - ${error || 'Unknown error'}`);
-      }
-    });
-    console.log('===================================\n');
-  } else {
-    console.warn('⚠️ No animals were scheduled for placement in MODEL_LAYOUT.');
-  }
 }
 
 // ─── Cinematic camera sequences ──────────────────────────────────────────────
@@ -663,7 +574,7 @@ export function initFarm3DScene(canvas, onLoadingProgress) {
   renderer.toneMappingExposure = 0.85;
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type    = THREE.PCFSoftShadowMap;
+  renderer.shadowMap.type    = THREE.PCFShadowMap;
 
   // ── Scene ──
   const scene = new THREE.Scene();
@@ -699,6 +610,8 @@ export function initFarm3DScene(canvas, onLoadingProgress) {
   const spinTargets = [];
   const walkers     = [];
   const trees       = [];
+  const walkPos     = new THREE.Vector3();
+  const walkVel     = new THREE.Vector3();
 
   console.log(`[scene3d] Population started for ${MODEL_LAYOUT.length} models.`);
   populateModels(scene, spinTargets, walkers, trees, (n, total) => {
@@ -752,12 +665,33 @@ export function initFarm3DScene(canvas, onLoadingProgress) {
 
     // Animals wander the pasture
     const states = walkers.map((w) => w.walker);
-    walkers.forEach(({ walker, holder, body }) => {
+    walkers.forEach((entry) => {
+      const { walker, animal, holder, body } = entry;
+      const prevX = walker.x, prevZ = walker.z;
       updateWalker(walker, dtSec, states);
-      holder.position.set(walker.x, 0, walker.z);
-      holder.rotation.y = walker.heading;
-      body.position.y   = walker.bob;
-      body.rotation.z   = walker.roll;
+
+      if (!animal) {
+        // Box stand-in for an animal that failed to load
+        holder.position.set(walker.x, 0, walker.z);
+        holder.rotation.y = walker.heading;
+        body.position.y   = walker.bob;
+        body.rotation.z   = walker.roll;
+        return;
+      }
+
+      // The wander logic owns where the animal is; the library turns that
+      // motion into footfalls, body sway and head movement.
+      walkPos.set(walker.x, 0, walker.z);
+      if (dtSec > 0) walkVel.set((walker.x - prevX) / dtSec, 0, (walker.z - prevZ) / dtSec);
+      animal.follow(walkPos, walkVel, { heading: walker.heading });
+
+      // Standing animals put their heads down to graze or peck.
+      const resting = walker.idleTimer > 0.3;
+      if (resting && !entry.grazing && Math.random() < 0.6) animal.play("eat", { loop: true });
+      if (!resting && entry.grazing) animal.stopAction("eat");
+      entry.grazing = resting;
+
+      animal.update(dtSec);
     });
   }
 

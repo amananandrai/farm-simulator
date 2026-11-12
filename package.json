@@ -4,8 +4,8 @@
   "description": "Small browser-based farm simulation prototype built with HTML/CSS/JS canvas.",
   "main": "index.js",
   "scripts": {
-    "build": "node scripts/prepare-site.js",
-    "postinstall": "node scripts/prepare-site.js",
+    "build": "node scripts/bake-animals.mjs && node scripts/prepare-site.js",
+    "postinstall": "node scripts/bake-animals.mjs && node scripts/prepare-site.js",
     "test": "echo \"Error: no test specified\" && exit 1"
   },
   "keywords": [],
@@ -14,6 +14,7 @@
   "type": "commonjs",
   "dependencies": {
     "@dgreenheck/ez-tree": "^1.1.0",
-    "three": "^0.170.0"
+    "procedural-animals": "github:majidmanzarpour/threejs-procedural-animals#c95ae49346aa8e140a924376cec6cf0073d99512",
+    "three": "^0.186.1"
   }
 }

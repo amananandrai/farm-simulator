@@ -4,11 +4,11 @@ import { MTLLoader } from "three/addons/loaders/MTLLoader.js";
 import { OBJLoader } from "three/addons/loaders/OBJLoader.js";
 import { Sky } from "three/addons/objects/Sky.js";
 import * as SkeletonUtils from "three/addons/utils/SkeletonUtils.js";
+import { Tree } from "@dgreenheck/ez-tree";
 import { createWalker, updateWalker } from "./animal-wander.js";
 import { CROP_PLOTS, FENCE_RUNS, GROUND_PATCHES, MODEL_LAYOUT, getCinematicPanCamera } from "./farm-layout.js";
 
 const OBJ_BASE_PATH     = "./assets/imported/quaternius/OBJ/";
-const FBX_BASE_PATH     = "./assets/imported/quaternius/FBX/";
 const ANIMALS_BASE_PATH = "./assets/imported/FarmAnimals_v1.1/";
 
 // Sun direction shared by the sky shader and the shadow-casting light.
@@ -76,59 +76,30 @@ function prepareObject(object, isAnimal) {
 
 // ─── Geometry helpers ────────────────────────────────────────────────────────
 
-const TREE_BARK      = new THREE.Color(0x6b4a32);
-const TREE_LEAF_LOW  = new THREE.Color(0x3d6b2a);
-const TREE_LEAF_HIGH = new THREE.Color(0x86b04c);
-
 /**
- * The trees9 textures are leaf-card atlases saved as JPG, so there's no alpha
- * to cut the leaves out: every card renders as a grey/orange rectangle. Paint
- * the geometry instead: bark near the base and trunk axis, leaves elsewhere,
- * with a random shade per triangle for a dappled low-poly canopy.
+ * Trees are grown procedurally by ez-tree: real branch structure, bark
+ * textures and alpha-cut leaf cards, with a wind sway driven from the render
+ * loop. Each layout entry names a preset (species and size) and a seed, so
+ * every tree is a different individual and the farm looks the same each visit.
  */
-function colorizeTree(object) {
-  object.traverse((child) => {
+function growTree(layout) {
+  const tree = new Tree();
+  tree.loadPreset(layout.preset);
+  tree.options.seed = layout.seed;
+  // Fuller crowns than the presets: seen from the intro camera's distance the
+  // stock leaf counts leave the canopy looking thin.
+  tree.options.leaves.count = Math.round(tree.options.leaves.count * 1.7);
+  tree.options.leaves.size *= 1.15;
+  tree.generate();
+  // The leaf textures are dark for this scene's tone mapping; lift them so the
+  // foliage reads as sunlit.
+  tree.leavesMesh?.material?.color?.multiplyScalar(1.6);
+  tree.traverse((child) => {
     if (!child.isMesh) return;
-    // Clones share geometry; colour each source geometry once.
-    const source = child.geometry;
-    if (source.userData.treeColored) {
-      child.geometry = source.userData.treeColored.geometry;
-      child.material = source.userData.treeColored.material;
-      return;
-    }
-    const geometry = source.index ? source.toNonIndexed() : source;
-    const pos = geometry.attributes.position;
-    geometry.computeBoundingBox();
-    const { min, max } = geometry.boundingBox;
-    const height = Math.max(0.001, max.y - min.y);
-
-    // Trunk axis: average x/z of the lowest 8% of vertices.
-    let tx = 0, tz = 0, n = 0;
-    for (let i = 0; i < pos.count; i++) {
-      if (pos.getY(i) - min.y < height * 0.08) { tx += pos.getX(i); tz += pos.getZ(i); n++; }
-    }
-    if (n) { tx /= n; tz /= n; }
-
-    const colors = new Float32Array(pos.count * 3);
-    const c = new THREE.Color();
-    for (let i = 0; i + 2 < pos.count; i += 3) {
-      let y = 0, r = 0;
-      for (let k = i; k < i + 3; k++) {
-        y += (pos.getY(k) - min.y) / height / 3;
-        r += Math.hypot(pos.getX(k) - tx, pos.getZ(k) - tz) / height / 3;
-      }
-      if (y < 0.45 && r < 0.06) c.copy(TREE_BARK);
-      else c.copy(TREE_LEAF_LOW).lerp(TREE_LEAF_HIGH, Math.min(1, y * 1.1));
-      c.multiplyScalar(0.82 + Math.random() * 0.3);
-      for (let k = i; k < i + 3; k++) c.toArray(colors, k * 3);
-    }
-    geometry.setAttribute("color", new THREE.BufferAttribute(colors, 3));
-
-    const material = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
-    source.userData.treeColored = { geometry, material };
-    child.geometry = geometry;
-    child.material = material;
+    child.castShadow    = true;
+    child.receiveShadow = true;
   });
+  return tree;
 }
 
 function normalizeObjectHeight(object, targetHeight) {
@@ -181,7 +152,8 @@ function placeObject(scene, object, layout, spinTargets, walkers) {
   if (rotor) spinTargets.push(rotor);
 
   normalizeObjectHeight(object, layout.targetHeight);
-  prepareObject(object, layout.isAnimal);
+  // Trees bring their own textured, alpha-tested materials; leave them alone.
+  if (!layout.isTree) prepareObject(object, layout.isAnimal);
 
   const holder = new THREE.Group();
   holder.position.set(...layout.position);
@@ -192,8 +164,6 @@ function placeObject(scene, object, layout, spinTargets, walkers) {
   body.add(object);
   holder.add(body);
   scene.add(holder);
-
-  if (layout.isTree) colorizeTree(object);
 
   if (layout.isAnimal) {
     // Footprint from the normalised model: animals face +Z, so size.z is body length.
@@ -232,8 +202,9 @@ function restoreAuthoredColors(object) {
   });
 }
 
-function loadOBJModel(name, customPath, mtlName = name) {
-  const path = customPath || OBJ_BASE_PATH;
+function loadOBJModel(name) {
+  const path = OBJ_BASE_PATH;
+  const mtlName = name;
   const cacheKey = `obj:${path}${name}`;
 
   if (modelCache.has(cacheKey)) {
@@ -264,14 +235,8 @@ function loadOBJModel(name, customPath, mtlName = name) {
   return promise.then((obj) => obj.clone(true));
 }
 
-function loadFBXModel(name, isAnimal = false, customPath = null) {
-  let fullPath;
-  if (customPath) {
-    fullPath = `${customPath}${name}.fbx`;
-  } else {
-    const basePath = isAnimal ? ANIMALS_BASE_PATH : FBX_BASE_PATH;
-    fullPath = `${basePath}${name}.fbx`;
-  }
+function loadFBXModel(name, isAnimal = false) {
+  const fullPath = `${ANIMALS_BASE_PATH}${name}.fbx`;
   const cacheKey = `fbx:${fullPath}`;
 
   if (modelCache.has(cacheKey)) {
@@ -570,7 +535,7 @@ async function buildAllFenceLines(scene) {
   }
 }
 
-async function populateModels(scene, spinTargets, walkers, onProgress) {
+async function populateModels(scene, spinTargets, walkers, trees, onProgress) {
   let loaded = 0;
   const animalLoadStatus = [];
 
@@ -580,9 +545,10 @@ async function populateModels(scene, spinTargets, walkers, onProgress) {
   await Promise.all(
     MODEL_LAYOUT.map(async (layout) => {
       try {
-        const object = layout.kind === "obj"
-          ? await loadOBJModel(layout.name, layout.customPath, layout.mtl)
-          : await loadFBXModel(layout.name, layout.isAnimal, layout.customPath);
+        const object = layout.isTree ? growTree(layout)
+          : layout.kind === "obj" ? await loadOBJModel(layout.name)
+          : await loadFBXModel(layout.name, layout.isAnimal);
+        if (layout.isTree) trees.push(object);
         
         // Log successful animal loads
         if (layout.isAnimal) {
@@ -732,9 +698,10 @@ export function initFarm3DScene(canvas, onLoadingProgress) {
   // ── State (continued) ──
   const spinTargets = [];
   const walkers     = [];
+  const trees       = [];
 
   console.log(`[scene3d] Population started for ${MODEL_LAYOUT.length} models.`);
-  populateModels(scene, spinTargets, walkers, (n, total) => {
+  populateModels(scene, spinTargets, walkers, trees, (n, total) => {
     loadedCount = n;
     if (n === total) {
       console.log(`[scene3d] Loading complete: ${n}/${total}`);
@@ -780,7 +747,10 @@ export function initFarm3DScene(canvas, onLoadingProgress) {
       rotor.rotation.z = windAccum;
     });
 
-    // Animals wander inside their pens
+    // Leaves and branches sway in the wind
+    trees.forEach((tree) => tree.update(frameTime * 0.001));
+
+    // Animals wander the pasture
     const states = walkers.map((w) => w.walker);
     walkers.forEach(({ walker, holder, body }) => {
       updateWalker(walker, dtSec, states);

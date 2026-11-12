@@ -26,6 +26,18 @@ function copyThree(destRoot) {
   });
 }
 
+// ez-tree grows the intro's trees in the browser; its ES build is one file
+// with the bark and leaf textures embedded.
+function copyEzTree(destRoot) {
+  const dest = path.join(destRoot, "vendor", "ez-tree");
+  fs.rmSync(dest, { recursive: true, force: true });
+  fs.mkdirSync(dest, { recursive: true });
+  fs.copyFileSync(
+    path.join(root, "node_modules", "@dgreenheck", "ez-tree", "build", "ez-tree.es.js"),
+    path.join(dest, "ez-tree.es.js"),
+  );
+}
+
 function copySite(dist) {
   fs.rmSync(dist, { recursive: true, force: true });
   fs.mkdirSync(dist, { recursive: true });
@@ -38,10 +50,8 @@ function copySite(dist) {
 }
 
 copyThree(root);
+copyEzTree(root);
 const dist = path.join(root, "dist");
 copySite(dist);
 copyThree(dist);
-
-// The 33 MB combined tree file is only the source for scripts/split-trees.js;
-// the site loads the per-tree OBJs it produces.
-fs.rmSync(path.join(dist, "assets", "imported", "22-trees_9_obj", "trees9.obj"), { force: true });
+copyEzTree(dist);

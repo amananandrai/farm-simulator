@@ -2868,7 +2868,7 @@ function tryInitRuntime3D() {
     return;
   }
 
-  import("./scene3d.js?v=4")
+  import("./scene3d.js?v=5")
     .then(({ initFarm3DScene }) => {
       const progressBarFillEl = document.getElementById("progressBarFill");
       const progressBarContainerEl = document.getElementById("progressBarContainer");

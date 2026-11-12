@@ -13,6 +13,7 @@
   "license": "ISC",
   "type": "commonjs",
   "dependencies": {
-    "three": "^0.164.1"
+    "@dgreenheck/ez-tree": "^1.1.0",
+    "three": "^0.170.0"
   }
 }

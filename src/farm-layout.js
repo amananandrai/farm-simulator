@@ -19,8 +19,6 @@
 
 import { PATH_Z } from "./animal-wander.js";
 
-const TREE_PATH = "./assets/imported/22-trees_9_obj/";
-
 // Farmyard bounds: the perimeter fence, and the gate the driveway comes through.
 export const FARM = { minX: -40, maxX: 40, frontZ: 9, backZ: -25, gateHalfWidth: 2.6 };
 
@@ -34,8 +32,9 @@ const building = (name, targetHeight, x, z, palette) =>
   ({ kind: "obj", name, targetHeight, position: [x, 0, z], rotationY: 0, palette });
 const animal = (name, targetHeight, x, z, rotationY) =>
   ({ kind: "fbx", name, targetHeight, position: [x, 0, z], rotationY, isAnimal: true });
-const tree = (variant, targetHeight, x, z, rotationY) =>
-  ({ kind: "obj", name: `tree_${variant}`, targetHeight, position: [x, 0, z], rotationY, customPath: TREE_PATH, mtl: "trees9", isTree: true });
+// preset: an ez-tree preset name; seed picks the individual tree.
+const tree = (preset, seed, targetHeight, x, z, rotationY) =>
+  ({ kind: "tree", name: "tree", preset, seed, targetHeight, position: [x, 0, z], rotationY, isTree: true });
 
 export const MODEL_LAYOUT = [
   // ── Barn row: doors face the yard lane, at least 3 units between walls ──────
@@ -80,16 +79,16 @@ export const MODEL_LAYOUT = [
 
   // ── Trees: a windbreak behind the back fence and a few down each side, all
   //    outside the yard so they never hide a building ───────────────────────────
-  tree("Mossy_Tr", 12.0, -38, -31, 0.0),
-  tree("Walnut_L",  9.0, -24, -30, 0.6),
-  tree("Sonnerat",  7.5, -10, -31, 1.8),
-  tree("Bark___S",  8.5,   6, -30, 2.6),
-  tree("Mossy_Tr", 11.0,  20, -31, 4.0),
-  tree("Walnut_L",  9.5,  35, -30, 1.1),
-  tree("Bark___S",  8.0, -47, -15, 3.3),
-  tree("Sonnerat",  7.0, -46,   1, 0.4),
-  tree("Walnut_L",  8.5,  46, -13, 5.1),
-  tree("Sonnerat",  7.0,  47,   3, 2.2),
+  tree("Oak Large",    11, 13.0, -38, -32, 0.0),
+  tree("Ash Medium",   12, 10.0, -24, -31, 0.6),
+  tree("Aspen Medium", 13,  9.5, -10, -32, 1.8),
+  tree("Oak Medium",   14, 10.0,   6, -31, 2.6),
+  tree("Ash Large",    15, 12.5,  20, -32, 4.0),
+  tree("Pine Medium",  16, 11.0,  35, -31, 1.1),
+  tree("Aspen Large",  17, 11.0, -48, -15, 3.3),
+  tree("Oak Small",    18,  7.5, -47,   1, 0.4),
+  tree("Ash Medium",   19,  9.5,  47, -13, 5.1),
+  tree("Aspen Small",  20,  7.5,  48,   3, 2.2),
 ];
 
 // Perimeter fence as straight runs [x1, z1, x2, z2]; the front one is split

@@ -2093,7 +2093,7 @@ function setupInput() {
 
     if (!isGameplayActive()) {
       if (key === "escape" && appState.phase === APP_PHASE.INTRO) {
-        showRulesPhase();
+        showWelcomePhase(); // same destination as the Skip Intro button
       }
       if (key === "enter" && appState.phase === APP_PHASE.RULES) {
         startGameplayPhase();
@@ -2816,8 +2816,10 @@ function render(frameTime = 0) {
   }
 
   if (appState.phase === APP_PHASE.WELCOME || appState.phase === APP_PHASE.RULES) {
+    // Stay on the intro clock so skipping doesn't make the camera jump; the
+    // pan carries on behind the card and settles on its final framing.
     if (farm3DScene && farm3DScene.renderIntroFrame) {
-      farm3DScene.renderIntroFrame(frameTime);
+      farm3DScene.renderIntroFrame(frameTime - appState.introStartedAt);
     }
     requestAnimationFrame(render);
     return;
@@ -2866,7 +2868,7 @@ function tryInitRuntime3D() {
     return;
   }
 
-  import("./scene3d.js?v=2")
+  import("./scene3d.js?v=3")
     .then(({ initFarm3DScene }) => {
       const progressBarFillEl = document.getElementById("progressBarFill");
       const progressBarContainerEl = document.getElementById("progressBarContainer");

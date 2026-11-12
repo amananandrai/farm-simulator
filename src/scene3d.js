@@ -212,42 +212,38 @@ function normalizeObjectHeight(object, targetHeight) {
   object.position.y -= nb.min.y;
 }
 
-// ─── Windmill blade-rotor assembly (procedural, spins on Z axis) ─────────────
+// ─── Windmill rotor (the model's own blade mesh, spun about its hub) ─────────
 
-function buildBladeAssembly(targetHeight) {
-  const hub = new THREE.Group();
-  // Push the hub FAR enough forward to clear the windmill model geometry.
-  // 0.35 was buried inside the mesh — 0.5 * targetHeight guarantees clearance.
-  hub.position.set(0, targetHeight * 0.72, targetHeight * 0.5);
+/**
+ * Both windmill OBJs ship their sails as a separate "*_Blades_*" object that
+ * is flat along Z. Re-centre that mesh on its hub so rotating it about Z spins
+ * the sails in place, and return it (or null if the model has no rotor).
+ */
+function rigBladeRotor(object) {
+  let rotor = null;
+  object.traverse((child) => {
+    if (!rotor && child.isMesh && /blades/i.test(child.name)) rotor = child;
+  });
+  if (!rotor) return null;
 
-  // Central hub cap — clearly visible dark-wood disc
-  const capMat = new THREE.MeshStandardMaterial({ color: 0x5a3010, roughness: 0.80, metalness: 0.06 });
-  const cap    = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.28, 10), capMat);
-  cap.rotation.x = Math.PI / 2;
-  hub.add(cap);
-
-  // 4 blades in a + cross, bright golden colour for easy visibility
-  const bladeMat = new THREE.MeshStandardMaterial({ color: 0xe8b84b, roughness: 0.82, metalness: 0.0 });
-  const bladeLen = targetHeight * 0.52;  // longer arms
-  const bladeW   = 0.34;                 // wider planks — clearly visible
-  for (let i = 0; i < 4; i++) {
-    const blade = new THREE.Mesh(
-      new THREE.BoxGeometry(bladeW, bladeLen, 0.12),
-      bladeMat
-    );
-    blade.castShadow    = true;
-    blade.receiveShadow = true;
-    blade.position.y = bladeLen * 0.5 + 0.22;
-    const arm = new THREE.Group();
-    arm.rotation.z = (i * Math.PI) / 2;  // 0°, 90°, 180°, 270°
-    arm.add(blade);
-    hub.add(arm);
+  // Clones share geometry, so shift it to the hub once and remember the pivot.
+  const geometry = rotor.geometry;
+  if (!geometry.userData.rotorPivot) {
+    geometry.computeBoundingBox();
+    const pivot = geometry.boundingBox.getCenter(new THREE.Vector3());
+    geometry.translate(-pivot.x, -pivot.y, -pivot.z);
+    geometry.userData.rotorPivot = pivot;
   }
-
-  return hub;
+  rotor.position.copy(geometry.userData.rotorPivot);
+  return rotor;
 }
 
 function placeObject(scene, object, layout, spinTargets, walkers) {
+  // Rig the rotor before measuring: its shared geometry is re-centred on the
+  // hub, so the mesh must be back in place when the bounds are taken.
+  const rotor = layout.name.toLowerCase().includes("windmill") ? rigBladeRotor(object) : null;
+  if (rotor) spinTargets.push(rotor);
+
   normalizeObjectHeight(object, layout.targetHeight);
   prepareObject(object, layout.isAnimal);
 
@@ -262,14 +258,6 @@ function placeObject(scene, object, layout, spinTargets, walkers) {
   scene.add(holder);
 
   if (layout.isTree) colorizeTree(object);
-
-  if (layout.name.toLowerCase().includes("windmill")) {
-    // Attach procedural blade rotor — the tower body stays still
-    const blades = buildBladeAssembly(layout.targetHeight);
-    holder.add(blades);
-    holder.userData.bladeGroup = blades;
-    spinTargets.push(holder);
-  }
 
   if (layout.isAnimal) {
     // Footprint from the normalised model: animals face +Z, so size.z is body length.
@@ -287,6 +275,26 @@ function placeObject(scene, object, layout, spinTargets, walkers) {
 }
 
 // ─── Model loading ───────────────────────────────────────────────────────────
+
+/**
+ * The Quaternius MTL files were exported from Blender with linear diffuse
+ * values, but MTLLoader reads Kd as sRGB and darkens it again, which turns the
+ * red barns near-black. Undo that conversion once per material (materials are
+ * shared by every clone of a cached model) so the authored colours show.
+ */
+function restoreAuthoredColors(object) {
+  const seen = new Set();
+  object.traverse((child) => {
+    if (!child.isMesh) return;
+    for (const mat of [].concat(child.material)) {
+      if (!mat || seen.has(mat) || mat.map || !mat.color) continue;
+      seen.add(mat);
+      mat.color.convertLinearToSRGB();
+      // Matte painted wood: the exported 0.5 specular washes the colour out.
+      if (mat.specular) mat.specular.setScalar(0.04);
+    }
+  });
+}
 
 function loadOBJModel(name, customPath, mtlName = name) {
   const path = customPath || OBJ_BASE_PATH;
@@ -306,7 +314,10 @@ function loadOBJModel(name, customPath, mtlName = name) {
         const objLoader = new OBJLoader();
         objLoader.setMaterials(materials);
         objLoader.setPath(path);
-        objLoader.load(`${name}.obj`, resolve, undefined, reject);
+        objLoader.load(`${name}.obj`, (object) => {
+          restoreAuthoredColors(object);
+          resolve(object);
+        }, undefined, reject);
       },
       undefined,
       reject,
@@ -853,11 +864,9 @@ export function initFarm3DScene(canvas, onLoadingProgress) {
     const dtSec  = dt * 0.001;
     
     // Windmills
-    windAccum   += dt * 0.002;   // ~2 rad/s  → one full turn every ~3 s
-    spinTargets.forEach((t) => {
-      if (t.userData.bladeGroup) {
-        t.userData.bladeGroup.rotation.z = windAccum;
-      }
+    windAccum   += dt * 0.0012;  // ~1.2 rad/s → one full turn every ~5 s
+    spinTargets.forEach((rotor) => {
+      rotor.rotation.z = windAccum;
     });
 
     // Animals wander inside their pens

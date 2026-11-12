@@ -106,10 +106,6 @@ body {
   height: 18px;
 }
 
-.weather-spin {
-  transform: none;
-}
-
 .hidden {
   display: none !important;
 }
@@ -580,18 +576,6 @@ body {
   border-style: dashed;
 }
 
-.seed-card-name {
-  display: none;
-}
-
-.seed-card-head {
-  display: contents;
-}
-
-.seed-card-stats {
-  display: none;
-}
-
 .seed-stock {
   font-size: 0.68rem;
   font-weight: 700;
@@ -611,61 +595,6 @@ body {
   padding: 0.32rem 0.48rem;
   font-weight: 700;
   font-size: 0.78rem;
-}
-
-.walkthrough-panel {
-  margin-top: 0.58rem;
-  border: 1px solid #87b89a;
-  border-radius: 10px;
-  background: #edf9f0;
-  padding: 0.54rem;
-}
-
-.walkthrough-head {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 0.4rem;
-}
-
-.walkthrough-head strong {
-  color: #1d442c;
-}
-
-.walkthrough-head span {
-  font-size: 0.78rem;
-  color: #2e5a3e;
-}
-
-.walkthrough-text {
-  margin: 0.4rem 0 0.5rem;
-  font-size: 0.88rem;
-  color: #214833;
-}
-
-.walkthrough-actions {
-  display: flex;
-  gap: 0.4rem;
-}
-
-.walkthrough-actions button {
-  border: 1px solid #89b99a;
-  background: #fbfffb;
-  color: #1f412c;
-  border-radius: 8px;
-  font-weight: 700;
-  padding: 0.3rem 0.55rem;
-  cursor: pointer;
-}
-
-.walkthrough-actions button:hover {
-  border-color: #5f9871;
-}
-
-.walkthrough-panel.is-collapsed .walkthrough-text,
-.walkthrough-panel.is-collapsed #walkthroughNext,
-.walkthrough-panel.is-collapsed #walkthroughSkip {
-  display: none;
 }
 
 .status-line {

@@ -1,15 +1,15 @@
 import * as THREE from "three";
-import { FBXLoader } from "three/addons/loaders/FBXLoader.js";
 import { MTLLoader } from "three/addons/loaders/MTLLoader.js";
 import { OBJLoader } from "three/addons/loaders/OBJLoader.js";
 import { Sky } from "three/addons/objects/Sky.js";
-import * as SkeletonUtils from "three/addons/utils/SkeletonUtils.js";
-import { PATH_Z, createWalker, updateWalker } from "./animal-wander.js";
+import { Tree } from "@dgreenheck/ez-tree";
+import { createAnimal } from "procedural-animals";
+import { createWalker, updateWalker } from "./animal-wander.js";
+import { CROP_PLOTS, FENCE_RUNS, GROUND_PATCHES, MODEL_LAYOUT, getCinematicPanCamera } from "./farm-layout.js";
 
 const OBJ_BASE_PATH     = "./assets/imported/quaternius/OBJ/";
-const FBX_BASE_PATH     = "./assets/imported/quaternius/FBX/";
-const ANIMALS_BASE_PATH = "./assets/imported/FarmAnimals_v1.1/";
-const TREE_PATH         = "./assets/imported/22-trees_9_obj/";
+const ANIMAL_BUILDS_URL = "./src/animal-builds.json";
+const ANIMAL_BAKE_PATH  = "./assets/generated/animals/";
 
 // Sun direction shared by the sky shader and the shadow-casting light.
 export const SUN_PHI_DEG   = 45;
@@ -17,70 +17,6 @@ export const SUN_THETA_DEG = -30;
 
 // Model cache to prevent redundant network requests
 const modelCache = new Map();
-
-// Shared layout config consumed by both renderers (exported for intro-local-obj.js)
-export const MODEL_LAYOUT = [
-  // ── Front row ────────────────────────────────────────────────────────────────
-  { kind: "obj", name: "SmallBarn",    targetHeight: 4.5, position: [-16, 0,  2], rotationY: 0, palette: { body: "#d63a2a", roof: "#4a4a4a", trim: "#ffffff" } },
-  { kind: "obj", name: "Silo",         targetHeight: 6.5, position: [-13, 0, -5], rotationY: 0, palette: { body: "#e85a3a", roof: "#f4f4f4" } },
-  { kind: "obj", name: "Silo_House",   targetHeight: 5.8, position: [ -9, 0, -5], rotationY: 0, palette: { body: "#9db18d", roof: "#556b44" } },
-  { kind: "obj", name: "Barn",         targetHeight: 5.8, position: [ -7, 0,  3], rotationY: 0, palette: { body: "#d63a2a", roof: "#4a4a4a", trim: "#ffffff" } },
-  { kind: "fbx", name: "Pig",          targetHeight: 1.0, position: [-14, 0, 11.2], rotationY: 0.2, isAnimal: true },
-  { kind: "fbx", name: "Pig",          targetHeight: 0.8, position: [-16, 0, 10.4], rotationY: -0.5, isAnimal: true },
-  { kind: "fbx", name: "Pig",          targetHeight: 0.9, position: [-12.5, 0, 11.9], rotationY: 0.8, isAnimal: true },
-  { kind: "obj", name: "TowerWindmill",targetHeight: 8.5, position: [ -2, 0, -4], rotationY: 0, palette: { body: "#b08f61", roof: "#5c4f3e" } },
-  { kind: "fbx", name: "CowBlW",       targetHeight: 1.6, position: [-7, 0, 11.0], rotationY: 0.1, isAnimal: true },
-  { kind: "fbx", name: "CowBlW",       targetHeight: 1.4, position: [-4.6, 0, 11.6], rotationY: -0.2, isAnimal: true },
-  { kind: "fbx", name: "CowBlW",       targetHeight: 1.5, position: [-2.2, 0, 10.8], rotationY: 0.5, isAnimal: true },
-  { kind: "fbx", name: "CowBlW",       targetHeight: 1.2, position: [-0.4, 0, 11.7], rotationY: -0.8, isAnimal: true },
-  { kind: "obj", name: "BigBarn",      targetHeight: 7.2, position: [  3, 0,  4], rotationY: 0, palette: { body: "#d63a2a", roof: "#4a4a4a", trim: "#ffffff" } },
-  { kind: "fbx", name: "SheepWhite",   targetHeight: 1.1, position: [3.5, 0, 11.0], rotationY: -0.3, isAnimal: true },
-  { kind: "fbx", name: "SheepWhite",   targetHeight: 0.9, position: [5, 0, 10.3], rotationY: 0.4, isAnimal: true },
-  { kind: "fbx", name: "SheepWhite",   targetHeight: 1.0, position: [6.5, 0, 11.4], rotationY: -0.1, isAnimal: true },
-  { kind: "fbx", name: "SheepWhite",   targetHeight: 0.8, position: [4.8, 0, 12.0], rotationY: 0.6, isAnimal: true },
-  { kind: "obj", name: "Well",         targetHeight: 2.5, position: [  9, 0,  5], rotationY: 0, palette: { body: "#8f7c66", roof: "#a64937" } },
-  { kind: "fbx", name: "DuckWhite",    targetHeight: 0.5, position: [11, 0, 10.6], rotationY: 0.2, isAnimal: true },
-  { kind: "fbx", name: "DuckWhite",    targetHeight: 0.4, position: [12, 0, 11.2], rotationY: 0.8, isAnimal: true },
-  { kind: "fbx", name: "DuckWhite",    targetHeight: 0.5, position: [13, 0, 10.4], rotationY: -0.4, isAnimal: true },
-  { kind: "fbx", name: "DuckWhite",    targetHeight: 0.45, position: [11.6, 0, 12.0], rotationY: 1.2, isAnimal: true },
-  { kind: "fbx", name: "DuckWhite",    targetHeight: 0.4, position: [12.8, 0, 11.9], rotationY: -0.8, isAnimal: true },
-  { kind: "obj", name: "ChickenCoop",  targetHeight: 3.2, position: [ 11, 0,  6], rotationY: 0, palette: { body: "#c84832", roof: "#4a4a4a", trim: "#ffffff" } },
-  { kind: "fbx", name: "ChickenBrown", targetHeight: 0.6, position: [16.8, 0, 10.8], rotationY: -0.2, isAnimal: true },
-  { kind: "fbx", name: "ChickenBrown", targetHeight: 0.5, position: [18, 0, 11.6], rotationY: 1.5, isAnimal: true },
-  { kind: "fbx", name: "ChickenBrown", targetHeight: 0.55, position: [19.2, 0, 10.4], rotationY: -1.0, isAnimal: true },
-  { kind: "fbx", name: "ChickenBrown", targetHeight: 0.45, position: [20.2, 0, 11.5], rotationY: 0.5, isAnimal: true },
-  { kind: "fbx", name: "ChickenBrown", targetHeight: 0.6, position: [17.6, 0, 12.1], rotationY: 2.1, isAnimal: true },
-  { kind: "obj", name: "Windmill",     targetHeight: 7.8, position: [ 14, 0, -3], rotationY: 0, palette: { body: "#9a8a6f", roof: "#4a4a4a" } },
-  { kind: "obj", name: "WaterTower",   targetHeight: 7.5, position: [ 18, 0, -3], rotationY: 0, palette: { body: "#b89a7a", roof: "#6e5d4a" } },
-  { kind: "obj", name: "OpenBarn",     targetHeight: 6.2, position: [ 22, 0,  4], rotationY: 0, palette: { body: "#d63a2a", roof: "#4a4a4a", trim: "#ffffff" } },
-
-  // ── Back row (doubles the scene depth at Z = -11) ────────────────────────────
-  { kind: "obj", name: "OpenBarn",     targetHeight: 6.2, position: [-19, 0, -11], rotationY: 0, palette: { body: "#c84020", roof: "#3d3d3d", trim: "#f0f0f0" } },
-  { kind: "obj", name: "Silo_House",   targetHeight: 5.8, position: [-12, 0, -11], rotationY: 0, palette: { body: "#8ab07e", roof: "#4a5e35" } },
-  { kind: "obj", name: "Barn",         targetHeight: 5.8, position: [ -5, 0, -11], rotationY: 0, palette: { body: "#bf3525", roof: "#424242", trim: "#f8f8f8" } },
-  { kind: "obj", name: "TowerWindmill",targetHeight: 8.5, position: [  2, 0, -11], rotationY: 0, palette: { body: "#c4a26e", roof: "#6e5f4a" } },
-  { kind: "obj", name: "SmallBarn",    targetHeight: 4.5, position: [  8, 0, -11], rotationY: 0, palette: { body: "#d63a2a", roof: "#4a4a4a", trim: "#ffffff" } },
-  { kind: "obj", name: "WaterTower",   targetHeight: 7.5, position: [ 15, 0, -11], rotationY: 0, palette: { body: "#c4a87a", roof: "#7a6a52" } },
-  { kind: "obj", name: "Windmill",     targetHeight: 7.8, position: [ 22, 0, -11], rotationY: 0, palette: { body: "#8a7a5f", roof: "#4a4a4a" } },
-
-  // ── Trees: one variant per entry, split out of trees9.obj by scripts/split-trees.js ──
-  { kind: "obj", name: "tree_Mossy_Tr", targetHeight: 12.0, position: [-24, 0, -19], rotationY: 0, customPath: TREE_PATH, mtl: "trees9", isTree: true },
-  { kind: "obj", name: "tree_Walnut_L", targetHeight: 9.0, position: [-9, 0, -18], rotationY: 0.6, customPath: TREE_PATH, mtl: "trees9", isTree: true },
-  { kind: "obj", name: "tree_Sonnerat", targetHeight: 7.5, position: [5, 0, -19], rotationY: 1.8, customPath: TREE_PATH, mtl: "trees9", isTree: true },
-  { kind: "obj", name: "tree_Bark___S", targetHeight: 8.5, position: [18, 0, -18], rotationY: 2.6, customPath: TREE_PATH, mtl: "trees9", isTree: true },
-  { kind: "obj", name: "tree_Mossy_Tr", targetHeight: 11.0, position: [30, 0, -19], rotationY: 4.0, customPath: TREE_PATH, mtl: "trees9", isTree: true },
-  { kind: "obj", name: "tree_Walnut_L", targetHeight: 9.5, position: [-30, 0, -4], rotationY: 1.1, customPath: TREE_PATH, mtl: "trees9", isTree: true },
-  { kind: "obj", name: "tree_Bark___S", targetHeight: 8.0, position: [-27, 0, 4], rotationY: 3.3, customPath: TREE_PATH, mtl: "trees9", isTree: true },
-  { kind: "obj", name: "tree_Sonnerat", targetHeight: 7.0, position: [30, 0, 0], rotationY: 0.4, customPath: TREE_PATH, mtl: "trees9", isTree: true },
-  { kind: "obj", name: "tree_Walnut_L", targetHeight: 8.5, position: [33, 0, -8], rotationY: 5.1, customPath: TREE_PATH, mtl: "trees9", isTree: true },
-];
-
-// Two parallel fence lines: one in front of the front row (Z=9), one between rows (Z=-2).
-export const FENCE_Z         =  9;   // front fence — between camera and front buildings
-export const FENCE_Z_BACK    = -2;   // back fence  — between front and back building rows
-export const FENCE_TILE_W    = 4.0;  // approximate tile footprint width (overridden at runtime)
-export const FENCE_START_X   = -50;
-export const FENCE_END_X     =  50;
 
 // ─── Material helpers ────────────────────────────────────────────────────────
 
@@ -140,59 +76,30 @@ function prepareObject(object, isAnimal) {
 
 // ─── Geometry helpers ────────────────────────────────────────────────────────
 
-const TREE_BARK      = new THREE.Color(0x6b4a32);
-const TREE_LEAF_LOW  = new THREE.Color(0x3d6b2a);
-const TREE_LEAF_HIGH = new THREE.Color(0x86b04c);
-
 /**
- * The trees9 textures are leaf-card atlases saved as JPG, so there's no alpha
- * to cut the leaves out: every card renders as a grey/orange rectangle. Paint
- * the geometry instead: bark near the base and trunk axis, leaves elsewhere,
- * with a random shade per triangle for a dappled low-poly canopy.
+ * Trees are grown procedurally by ez-tree: real branch structure, bark
+ * textures and alpha-cut leaf cards, with a wind sway driven from the render
+ * loop. Each layout entry names a preset (species and size) and a seed, so
+ * every tree is a different individual and the farm looks the same each visit.
  */
-function colorizeTree(object) {
-  object.traverse((child) => {
+function growTree(layout) {
+  const tree = new Tree();
+  tree.loadPreset(layout.preset);
+  tree.options.seed = layout.seed;
+  // Fuller crowns than the presets: seen from the intro camera's distance the
+  // stock leaf counts leave the canopy looking thin.
+  tree.options.leaves.count = Math.round(tree.options.leaves.count * 1.7);
+  tree.options.leaves.size *= 1.15;
+  tree.generate();
+  // The leaf textures are dark for this scene's tone mapping; lift them so the
+  // foliage reads as sunlit.
+  tree.leavesMesh?.material?.color?.multiplyScalar(1.6);
+  tree.traverse((child) => {
     if (!child.isMesh) return;
-    // Clones share geometry; colour each source geometry once.
-    const source = child.geometry;
-    if (source.userData.treeColored) {
-      child.geometry = source.userData.treeColored.geometry;
-      child.material = source.userData.treeColored.material;
-      return;
-    }
-    const geometry = source.index ? source.toNonIndexed() : source;
-    const pos = geometry.attributes.position;
-    geometry.computeBoundingBox();
-    const { min, max } = geometry.boundingBox;
-    const height = Math.max(0.001, max.y - min.y);
-
-    // Trunk axis: average x/z of the lowest 8% of vertices.
-    let tx = 0, tz = 0, n = 0;
-    for (let i = 0; i < pos.count; i++) {
-      if (pos.getY(i) - min.y < height * 0.08) { tx += pos.getX(i); tz += pos.getZ(i); n++; }
-    }
-    if (n) { tx /= n; tz /= n; }
-
-    const colors = new Float32Array(pos.count * 3);
-    const c = new THREE.Color();
-    for (let i = 0; i + 2 < pos.count; i += 3) {
-      let y = 0, r = 0;
-      for (let k = i; k < i + 3; k++) {
-        y += (pos.getY(k) - min.y) / height / 3;
-        r += Math.hypot(pos.getX(k) - tx, pos.getZ(k) - tz) / height / 3;
-      }
-      if (y < 0.45 && r < 0.06) c.copy(TREE_BARK);
-      else c.copy(TREE_LEAF_LOW).lerp(TREE_LEAF_HIGH, Math.min(1, y * 1.1));
-      c.multiplyScalar(0.82 + Math.random() * 0.3);
-      for (let k = i; k < i + 3; k++) c.toArray(colors, k * 3);
-    }
-    geometry.setAttribute("color", new THREE.BufferAttribute(colors, 3));
-
-    const material = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
-    source.userData.treeColored = { geometry, material };
-    child.geometry = geometry;
-    child.material = material;
+    child.castShadow    = true;
+    child.receiveShadow = true;
   });
+  return tree;
 }
 
 function normalizeObjectHeight(object, targetHeight) {
@@ -212,44 +119,41 @@ function normalizeObjectHeight(object, targetHeight) {
   object.position.y -= nb.min.y;
 }
 
-// ─── Windmill blade-rotor assembly (procedural, spins on Z axis) ─────────────
+// ─── Windmill rotor (the model's own blade mesh, spun about its hub) ─────────
 
-function buildBladeAssembly(targetHeight) {
-  const hub = new THREE.Group();
-  // Push the hub FAR enough forward to clear the windmill model geometry.
-  // 0.35 was buried inside the mesh — 0.5 * targetHeight guarantees clearance.
-  hub.position.set(0, targetHeight * 0.72, targetHeight * 0.5);
+/**
+ * Both windmill OBJs ship their sails as a separate "*_Blades_*" object that
+ * is flat along Z. Re-centre that mesh on its hub so rotating it about Z spins
+ * the sails in place, and return it (or null if the model has no rotor).
+ */
+function rigBladeRotor(object) {
+  let rotor = null;
+  object.traverse((child) => {
+    if (!rotor && child.isMesh && /blades/i.test(child.name)) rotor = child;
+  });
+  if (!rotor) return null;
 
-  // Central hub cap — clearly visible dark-wood disc
-  const capMat = new THREE.MeshStandardMaterial({ color: 0x5a3010, roughness: 0.80, metalness: 0.06 });
-  const cap    = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.28, 10), capMat);
-  cap.rotation.x = Math.PI / 2;
-  hub.add(cap);
-
-  // 4 blades in a + cross, bright golden colour for easy visibility
-  const bladeMat = new THREE.MeshStandardMaterial({ color: 0xe8b84b, roughness: 0.82, metalness: 0.0 });
-  const bladeLen = targetHeight * 0.52;  // longer arms
-  const bladeW   = 0.34;                 // wider planks — clearly visible
-  for (let i = 0; i < 4; i++) {
-    const blade = new THREE.Mesh(
-      new THREE.BoxGeometry(bladeW, bladeLen, 0.12),
-      bladeMat
-    );
-    blade.castShadow    = true;
-    blade.receiveShadow = true;
-    blade.position.y = bladeLen * 0.5 + 0.22;
-    const arm = new THREE.Group();
-    arm.rotation.z = (i * Math.PI) / 2;  // 0°, 90°, 180°, 270°
-    arm.add(blade);
-    hub.add(arm);
+  // Clones share geometry, so shift it to the hub once and remember the pivot.
+  const geometry = rotor.geometry;
+  if (!geometry.userData.rotorPivot) {
+    geometry.computeBoundingBox();
+    const pivot = geometry.boundingBox.getCenter(new THREE.Vector3());
+    geometry.translate(-pivot.x, -pivot.y, -pivot.z);
+    geometry.userData.rotorPivot = pivot;
   }
-
-  return hub;
+  rotor.position.copy(geometry.userData.rotorPivot);
+  return rotor;
 }
 
 function placeObject(scene, object, layout, spinTargets, walkers) {
+  // Rig the rotor before measuring: its shared geometry is re-centred on the
+  // hub, so the mesh must be back in place when the bounds are taken.
+  const rotor = layout.name.toLowerCase().includes("windmill") ? rigBladeRotor(object) : null;
+  if (rotor) spinTargets.push(rotor);
+
   normalizeObjectHeight(object, layout.targetHeight);
-  prepareObject(object, layout.isAnimal);
+  // Trees bring their own textured, alpha-tested materials; leave them alone.
+  if (!layout.isTree) prepareObject(object, layout.isAnimal);
 
   const holder = new THREE.Group();
   holder.position.set(...layout.position);
@@ -261,26 +165,14 @@ function placeObject(scene, object, layout, spinTargets, walkers) {
   holder.add(body);
   scene.add(holder);
 
-  if (layout.isTree) colorizeTree(object);
-
-  if (layout.name.toLowerCase().includes("windmill")) {
-    // Attach procedural blade rotor — the tower body stays still
-    const blades = buildBladeAssembly(layout.targetHeight);
-    holder.add(blades);
-    holder.userData.bladeGroup = blades;
-    spinTargets.push(holder);
-  }
-
   if (layout.isAnimal) {
-    // Footprint from the normalised model: animals face +Z, so size.z is body length.
-    const size = new THREE.Box3().setFromObject(object).getSize(new THREE.Vector3());
+    // Only reached when an animal failed to load: its box stand-in wanders too.
     const walker = createWalker({
       species: layout.name,
       x: layout.position[0],
       z: layout.position[2],
       heading: layout.rotationY,
       height: layout.targetHeight,
-      radius: Math.max(size.x, size.z) * 0.5,
     });
     walkers.push({ walker, holder, body });
   }
@@ -288,8 +180,29 @@ function placeObject(scene, object, layout, spinTargets, walkers) {
 
 // ─── Model loading ───────────────────────────────────────────────────────────
 
-function loadOBJModel(name, customPath, mtlName = name) {
-  const path = customPath || OBJ_BASE_PATH;
+/**
+ * The Quaternius MTL files were exported from Blender with linear diffuse
+ * values, but MTLLoader reads Kd as sRGB and darkens it again, which turns the
+ * red barns near-black. Undo that conversion once per material (materials are
+ * shared by every clone of a cached model) so the authored colours show.
+ */
+function restoreAuthoredColors(object) {
+  const seen = new Set();
+  object.traverse((child) => {
+    if (!child.isMesh) return;
+    for (const mat of [].concat(child.material)) {
+      if (!mat || seen.has(mat) || mat.map || !mat.color) continue;
+      seen.add(mat);
+      mat.color.convertLinearToSRGB();
+      // Matte painted wood: the exported 0.5 specular washes the colour out.
+      if (mat.specular) mat.specular.setScalar(0.04);
+    }
+  });
+}
+
+function loadOBJModel(name) {
+  const path = OBJ_BASE_PATH;
+  const mtlName = name;
   const cacheKey = `obj:${path}${name}`;
 
   if (modelCache.has(cacheKey)) {
@@ -306,7 +219,10 @@ function loadOBJModel(name, customPath, mtlName = name) {
         const objLoader = new OBJLoader();
         objLoader.setMaterials(materials);
         objLoader.setPath(path);
-        objLoader.load(`${name}.obj`, resolve, undefined, reject);
+        objLoader.load(`${name}.obj`, (object) => {
+          restoreAuthoredColors(object);
+          resolve(object);
+        }, undefined, reject);
       },
       undefined,
       reject,
@@ -317,123 +233,44 @@ function loadOBJModel(name, customPath, mtlName = name) {
   return promise.then((obj) => obj.clone(true));
 }
 
-function loadFBXModel(name, isAnimal = false, customPath = null) {
-  let fullPath;
-  if (customPath) {
-    fullPath = `${customPath}${name}.fbx`;
-  } else {
-    const basePath = isAnimal ? ANIMALS_BASE_PATH : FBX_BASE_PATH;
-    fullPath = `${basePath}${name}.fbx`;
+// ─── Animals ─────────────────────────────────────────────────────────────────
+
+let animalBuilds = null;       // Promise of animal-builds.json
+const animalBakes = new Map(); // build key → Promise<ArrayBuffer>
+
+/**
+ * Animals come from procedural-animals: sculpted, skinned bodies with fur and
+ * feathers and real walking gaits. Each breed is baked to a .animal file at
+ * build time (scripts/bake-animals.mjs) so it loads in milliseconds; if a bake
+ * is missing, the same individual is built here at a lighter tier instead.
+ */
+async function loadAnimal(layout, walker) {
+  animalBuilds ??= fetch(ANIMAL_BUILDS_URL).then((res) => res.json());
+  const { species, ...spec } = (await animalBuilds).builds[layout.build];
+  const placement = {
+    position: new THREE.Vector3(walker.x, 0, walker.z),
+    heading: walker.heading,
+    worker: false, // module workers can't see the page's import map
+  };
+
+  if (!animalBakes.has(layout.build)) {
+    animalBakes.set(layout.build, fetch(`${ANIMAL_BAKE_PATH}${layout.build}.animal`).then((res) => {
+      if (!res.ok) throw new Error(`no bake for ${layout.build} (${res.status})`);
+      return res.arrayBuffer();
+    }));
   }
-  const cacheKey = `fbx:${fullPath}`;
-
-  if (modelCache.has(cacheKey)) {
-    return modelCache.get(cacheKey).then((object) => {
-      return isAnimal ? SkeletonUtils.clone(object) : object.clone(true);
-    });
+  try {
+    return await createAnimal(species, { ...placement, baked: await animalBakes.get(layout.build) });
+  } catch (err) {
+    console.warn(`[scene3d] Building ${layout.build} in the browser:`, err.message || err);
+    return createAnimal(species, { ...placement, ...spec, quality: "crowd" });
   }
-
-  console.log(`Loading FBX: ${fullPath}`);
-
-  const promise = new Promise((resolve, reject) => {
-    const loader = new FBXLoader();
-    loader.load(
-      fullPath,
-      (object) => {
-        console.log(`✓ FBX loaded: ${name}`);
-
-        // Patch materials once for the cached template
-        if (isAnimal) {
-          // Quaternius animals are often exported at 1cm = 1unit. 0.8 is roughly 80cm.
-          object.scale.setScalar(0.85);
-          object.traverse((child) => {
-            if (child.isMesh || child.isSkinnedMesh) {
-              child.castShadow = true;
-              child.receiveShadow = true;
-
-              const fixMat = (mat) => {
-                if (!mat) {
-                  return new THREE.MeshStandardMaterial({
-                    color: 0xc8a87a,
-                    roughness: 0.82,
-                    metalness: 0.02,
-                    wireframe: false,
-                    transparent: false,
-                    opacity: 1.0,
-                    depthWrite: true,
-                    side: THREE.FrontSide,
-                  });
-                }
-                mat.wireframe = false;
-                mat.transparent = false;
-                mat.opacity = 1.0;
-                mat.depthWrite = true;
-                mat.side = Math.max(mat.side || 0, THREE.FrontSide);
-                mat.needsUpdate = true;
-                return mat;
-              };
-
-              if (Array.isArray(child.material)) {
-                child.material = child.material.map(fixMat);
-              } else {
-                child.material = fixMat(child.material);
-              }
-            }
-          });
-        } else {
-          object.traverse((child) => {
-            if (child.isMesh) {
-              if (!child.material || (Array.isArray(child.material) && child.material.length === 0)) {
-                child.material = new THREE.MeshStandardMaterial({
-                  color: 0xa67a4f,
-                  roughness: 0.8,
-                  metalness: 0.1,
-                });
-              }
-              if (Array.isArray(child.material)) {
-                child.material = child.material.map(
-                  (mat) => mat || new THREE.MeshStandardMaterial({ color: 0xa67a4f, roughness: 0.8, metalness: 0.1 }),
-                );
-              }
-            }
-          });
-        }
-
-        resolve(object);
-      },
-      (progress) => {
-        if (progress.lengthComputable) {
-          const percent = ((progress.loaded / progress.total) * 100).toFixed(1);
-          console.log(`  Loading ${name}: ${percent}%`);
-        }
-      },
-      (error) => {
-        console.error(`❌ Failed to load FBX: ${fullPath}`, error);
-        reject(error);
-      },
-    );
-  });
-
-  modelCache.set(cacheKey, promise);
-  return promise.then((object) =>
-    isAnimal ? SkeletonUtils.clone(object) : object.clone(true),
-  );
 }
 
 function createFallbackMesh(layout) {
-  // Create animal-specific fallback colors
-  const animalColors = {
-    'Pig': 0xf5c4d4,
-    'CowBlW': 0xffffff,
-    'SheepWhite': 0xf8f8f8,
-    'ChickenBrown': 0x8b4513,
-    'DuckWhite': 0xfafafa,
-  };
-  
-  const color = layout.isAnimal && animalColors[layout.name] 
-    ? animalColors[layout.name] 
-    : 0xa67a4f;
-  
+  const animalColors = { pig: 0xf5c4d4, cow: 0xffffff, sheep: 0xf8f8f8, goat: 0xe8e2d4, chicken: 0x8b4513 };
+  const color = layout.isAnimal ? animalColors[layout.name] ?? 0xc8b4aa : 0xa67a4f;
+
   // Animals get a body-shaped box (longer along +Z, their facing direction).
   const h = layout.targetHeight;
   const mesh = new THREE.Mesh(
@@ -490,65 +327,39 @@ function addSky(scene, sunLight) {
   uniforms["sunPosition"].value.copy(sun);
 
   // Sync directional light to sky sun
-  sunLight.position.set(sun.x * 30, sun.y * 30, sun.z * 30);
+  sunLight.position.set(sun.x * 70, sun.y * 70, sun.z * 70 - 8);
+  sunLight.target.position.set(0, 0, -8);
+  sunLight.target.updateMatrixWorld();
 }
 
 function addGround(scene) {
-  // Base grass
+  // Base grass, wide enough that the camera never sees its edge
   const ground = new THREE.Mesh(
-    new THREE.PlaneGeometry(120, 80),
+    new THREE.PlaneGeometry(600, 400),
     new THREE.MeshStandardMaterial({ color: 0x7ab356, roughness: 0.95, metalness: 0.01 }),
   );
   ground.rotation.x = -Math.PI / 2;
+  ground.position.set(0, 0, -10);
   ground.receiveShadow = true;
   scene.add(ground);
 
-  // Field overlay — slightly raised to avoid z-fighting
-  const field = new THREE.Mesh(
-    new THREE.PlaneGeometry(70, 30),
-    new THREE.MeshStandardMaterial({ color: 0x5e8a3a, roughness: 0.96, metalness: 0.0 }),
-  );
-  field.rotation.x = -Math.PI / 2;
-  field.position.set(0, 0.01, 0);
-  field.receiveShadow = true;
-  scene.add(field);
-
-  // Dirt path — a lane running parallel to the fences (along X axis), in front
-  // of the meadow. PlaneGeometry(width=X, height=Z); after rotation.x=-PI/2 the
-  // second dimension becomes the Z extent on the ground.
-  const pathMat = new THREE.MeshStandardMaterial({ color: 0xc4a86a, roughness: 0.98, metalness: 0.0 });
-  const path = new THREE.Mesh(new THREE.PlaneGeometry(100, 3.5), pathMat);
-  path.rotation.x = -Math.PI / 2;
-  path.position.set(0, 0.02, PATH_Z);
-  path.receiveShadow = true;
-  scene.add(path);
-
-  // Wheel-track ruts running parallel to the path
-  const rutMat = new THREE.MeshStandardMaterial({ color: 0xb08848, roughness: 0.99, metalness: 0.0 });
-  for (const side of [-0.9, 0.9]) {
-    const rut = new THREE.Mesh(new THREE.PlaneGeometry(100, 0.6), rutMat);
-    rut.rotation.x = -Math.PI / 2;
-    rut.position.set(0, 0.03, PATH_Z + side);
-    rut.receiveShadow = true;
-    scene.add(rut);
+  // Lanes, aprons, wheel tracks and crop soil, straight from the shared layout.
+  // Each kind sits at its own height so overlapping patches never z-fight.
+  const kinds = {
+    dirt: { y: 0.02, material: new THREE.MeshStandardMaterial({ color: 0xc4a86a, roughness: 0.98, metalness: 0 }) },
+    rut:  { y: 0.03, material: new THREE.MeshStandardMaterial({ color: 0xb08848, roughness: 0.99, metalness: 0 }) },
+    soil: { y: 0.04, material: new THREE.MeshStandardMaterial({ color: 0x6e4a2c, roughness: 1.0,  metalness: 0 }) },
+  };
+  for (const { x0, x1, z0, z1, kind } of GROUND_PATCHES) {
+    const { y, material } = kinds[kind];
+    const patch = new THREE.Mesh(new THREE.PlaneGeometry(x1 - x0, z1 - z0), material);
+    patch.rotation.x = -Math.PI / 2;
+    patch.position.set((x0 + x1) / 2, y, (z0 + z1) / 2);
+    patch.receiveShadow = true;
+    scene.add(patch);
   }
 
-  // Side (vertical) dirt paths running along Z axis to completely frame the layout
-  for (const sideX of [FENCE_START_X - 2, FENCE_END_X + 2]) {
-    const sidePath = new THREE.Mesh(new THREE.PlaneGeometry(3.5, 30), pathMat);
-    sidePath.rotation.x = -Math.PI / 2;
-    sidePath.position.set(sideX, 0.02, 3); // Roughly centered front-to-back
-    sidePath.receiveShadow = true;
-    scene.add(sidePath);
-    
-    for (const sideOff of [-0.9, 0.9]) {
-      const sideRut = new THREE.Mesh(new THREE.PlaneGeometry(0.6, 30), rutMat);
-      sideRut.rotation.x = -Math.PI / 2;
-      sideRut.position.set(sideX + sideOff, 0.03, 3);
-      sideRut.receiveShadow = true;
-      scene.add(sideRut);
-    }
-  }
+  CROP_PLOTS.forEach((plot) => addCropRows(scene, plot));
 
   // Ground-contact shadow planes under each building (fake AO blobs). Animals
   // move, so they rely on their real cast shadows instead.
@@ -564,9 +375,45 @@ function addGround(scene) {
     const r = Math.max(1.2, targetHeight * 0.28);
     const blob = new THREE.Mesh(new THREE.CircleGeometry(r, 18), aoMat);
     blob.rotation.x = -Math.PI / 2;
-    blob.position.set(position[0], 0.03, position[2]);
+    blob.position.set(position[0], 0.05, position[2]);
     scene.add(blob);
   });
+}
+
+/** Raised ridges with a line of plants along each, running front to back. */
+function addCropRows(scene, { x0, x1, z0, z1, crop }) {
+  const ROW_GAP = 1.4, PLANT_GAP = 1.1, MARGIN = 0.7;
+  const rows   = Math.max(1, Math.floor((x1 - x0 - MARGIN * 2) / ROW_GAP) + 1);
+  const perRow = Math.max(1, Math.floor((z1 - z0 - MARGIN * 2) / PLANT_GAP) + 1);
+  const startX = (x0 + x1) / 2 - ((rows - 1) * ROW_GAP) / 2;
+  const startZ = (z0 + z1) / 2 - ((perRow - 1) * PLANT_GAP) / 2;
+
+  const ridges = new THREE.InstancedMesh(
+    new THREE.BoxGeometry(0.7, 0.16, z1 - z0 - MARGIN),
+    new THREE.MeshStandardMaterial({ color: 0x5a3a20, roughness: 1 }),
+    rows,
+  );
+  const plants = new THREE.InstancedMesh(
+    new THREE.ConeGeometry(0.34, 0.8, 6),
+    new THREE.MeshStandardMaterial({ color: crop, roughness: 0.9, flatShading: true }),
+    rows * perRow,
+  );
+  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), v = new THREE.Vector3(), sc = new THREE.Vector3();
+  for (let r = 0; r < rows; r++) {
+    const x = startX + r * ROW_GAP;
+    ridges.setMatrixAt(r, m.makeTranslation(x, 0.1, (z0 + z1) / 2));
+    for (let i = 0; i < perRow; i++) {
+      const size = 0.8 + Math.random() * 0.45;
+      q.setFromAxisAngle(THREE.Object3D.DEFAULT_UP, Math.random() * Math.PI);
+      v.set(x + (Math.random() - 0.5) * 0.15, 0.18 + 0.4 * size, startZ + i * PLANT_GAP);
+      plants.setMatrixAt(r * perRow + i, m.compose(v, q, sc.setScalar(size)));
+    }
+  }
+  for (const mesh of [ridges, plants]) {
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    scene.add(mesh);
+  }
 }
 
 function addGroundBounceFill(scene) {
@@ -577,7 +424,7 @@ function addGroundBounceFill(scene) {
 }
 
 async function buildAllFenceLines(scene) {
-  // Load Fence tile once then clone it across both fence lines (front + back).
+  // Load the fence tile once, then clone it along every run of the perimeter.
   let fenceMesh;
   try {
     fenceMesh = await loadOBJModel("Fence");
@@ -595,66 +442,55 @@ async function buildAllFenceLines(scene) {
   prepareObject(fenceMesh);
   normalizeObjectHeight(fenceMesh, 1.8);
 
-  // Place tiles along both front and back horizontal fence lines
-  for (const fenceZ of [FENCE_Z, FENCE_Z_BACK]) {
-    let x = FENCE_START_X;
-    while (x <= FENCE_END_X) {
-      const tile   = fenceMesh.clone(true);
+  // Lay whole tiles along each run, stretched slightly so the run ends
+  // exactly at its corner or gate post.
+  for (const [x1, z1, x2, z2] of FENCE_RUNS) {
+    const length = Math.hypot(x2 - x1, z2 - z1);
+    const count  = Math.max(1, Math.round(length / tileWidth));
+    const step   = length / count;
+    for (let i = 0; i < count; i++) {
+      const t      = (i + 0.5) / count;
       const holder = new THREE.Group();
-      holder.position.set(x + tileWidth * 0.5, 0, fenceZ);
-      holder.rotation.y = 0;
-      holder.add(tile);
+      holder.position.set(x1 + (x2 - x1) * t, 0, z1 + (z2 - z1) * t);
+      holder.rotation.y = -Math.atan2(z2 - z1, x2 - x1);
+      holder.scale.x = step / tileWidth;
+      holder.add(fenceMesh.clone(true));
       scene.add(holder);
-      x += tileWidth;
-    }
-  }
-
-  // Add vertical (side) fences to enclose the side boundaries
-  for (const fenceX of [FENCE_START_X, FENCE_END_X]) {
-    // Start overlapping the back fence and run to the front fence
-    let z = FENCE_Z_BACK;
-    while (z <= FENCE_Z) {
-      const tile   = fenceMesh.clone(true);
-      const holder = new THREE.Group();
-      holder.position.set(fenceX, 0, z + tileWidth * 0.5);
-      holder.rotation.y = Math.PI / 2; // Rotate 90 degrees to face sideways
-      holder.add(tile);
-      scene.add(holder);
-      z += tileWidth;
     }
   }
 }
 
-async function populateModels(scene, spinTargets, walkers, onProgress) {
+async function populateModels(scene, spinTargets, walkers, trees, onProgress) {
   let loaded = 0;
-  const animalLoadStatus = [];
 
-  // Build both fence lines from a single OBJ load
+  // Build the perimeter fence from a single OBJ load
   await buildAllFenceLines(scene);
 
   await Promise.all(
     MODEL_LAYOUT.map(async (layout) => {
       try {
-        const object = layout.kind === "obj"
-          ? await loadOBJModel(layout.name, layout.customPath, layout.mtl)
-          : await loadFBXModel(layout.name, layout.isAnimal, layout.customPath);
-        
-        // Log successful animal loads
         if (layout.isAnimal) {
-          console.log(`✓ Successfully placed animal: ${layout.name} at position`, layout.position);
-          animalLoadStatus.push({ name: layout.name, status: 'success' });
+          const walker = createWalker({
+            species: layout.name,
+            x: layout.position[0],
+            z: layout.position[2],
+            heading: layout.rotationY,
+            height: layout.targetHeight,
+          });
+          const animal = await loadAnimal(layout, walker);
+          // The intro camera never gets close enough to see individual fur
+          // shells, and drawing them for the whole herd costs about a third
+          // of the frame, so keep the coat at its lightest setting.
+          animal.setQuality("crowd");
+          scene.add(animal.object); // lives in scene space; the library poses it
+          walkers.push({ walker, animal, grazing: false });
+        } else {
+          const object = layout.isTree ? growTree(layout) : await loadOBJModel(layout.name);
+          if (layout.isTree) trees.push(object);
+          placeObject(scene, object, layout, spinTargets, walkers);
         }
-        
-        placeObject(scene, object, layout, spinTargets, walkers);
       } catch (err) {
         console.warn(`Falling back for ${layout.name}:`, err);
-        
-        // More descriptive error for animals
-        if (layout.isAnimal) {
-          console.error(`❌ Failed to load animal FBX: ${layout.name}`, err.message || err);
-          animalLoadStatus.push({ name: layout.name, status: 'failed', error: err.message });
-        }
-        
         placeObject(scene, createFallbackMesh(layout), layout, spinTargets, walkers);
       }
       loaded += 1;
@@ -662,20 +498,6 @@ async function populateModels(scene, spinTargets, walkers, onProgress) {
     }),
   );
   
-  // Summary of animal loading
-  if (animalLoadStatus.length > 0) {
-    console.log('\n=== Farm Animals Loading Summary ===');
-    animalLoadStatus.forEach(({ name, status, error }) => {
-      if (status === 'success') {
-        console.log(`✓ ${name}: Loaded successfully`);
-      } else {
-        console.log(`❌ ${name}: Failed - ${error || 'Unknown error'}`);
-      }
-    });
-    console.log('===================================\n');
-  } else {
-    console.warn('⚠️ No animals were scheduled for placement in MODEL_LAYOUT.');
-  }
 }
 
 // ─── Cinematic camera sequences ──────────────────────────────────────────────
@@ -686,29 +508,6 @@ function ease(t) {
 
 function easeOut(t) {
   return 1 - (1 - t) * (1 - t);
-}
-
-/** Three-phase sweep: left → right → left → ease to centre and hold */
-function getCinematicPanCamera(frameTime) {
-  const duration = 18000;
-  const t        = Math.min(1, frameTime / duration);
-  function smooth(x) { return x * x * (3 - 2 * x); }
-
-  let trackX;
-  if (t < 0.4) {
-    trackX = -20 + 42 * smooth(t / 0.4);         // left → right
-  } else if (t < 0.8) {
-    trackX = 22 - 42 * smooth((t - 0.4) / 0.4);  // right → left
-  } else {
-    trackX = -20 + 20 * smooth((t - 0.8) / 0.2); // ease back to centre
-  }
-
-  // Camera sits in front of the scene (positive Z), slightly offset left of target
-  // for a natural three-quarter viewing angle. Y=10 gives an immersive ground-level feel.
-  return {
-    pos:    [trackX - 6, 10, 22],
-    target: [trackX,      2,  0],
-  };
 }
 
 /** Alternate: four-shot cinematic sequence */
@@ -775,7 +574,7 @@ export function initFarm3DScene(canvas, onLoadingProgress) {
   renderer.toneMappingExposure = 0.85;
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type    = THREE.PCFSoftShadowMap;
+  renderer.shadowMap.type    = THREE.PCFShadowMap;
 
   // ── Scene ──
   const scene = new THREE.Scene();
@@ -790,12 +589,12 @@ export function initFarm3DScene(canvas, onLoadingProgress) {
   sunLight.castShadow = true;
   sunLight.shadow.mapSize.set(2048, 2048);
   // Widened frustum to cover the full scene extent
-  sunLight.shadow.camera.left   = -36;
-  sunLight.shadow.camera.right  =  36;
-  sunLight.shadow.camera.top    =  28;
-  sunLight.shadow.camera.bottom = -28;
+  sunLight.shadow.camera.left   = -58;
+  sunLight.shadow.camera.right  =  58;
+  sunLight.shadow.camera.top    =  42;
+  sunLight.shadow.camera.bottom = -42;
   sunLight.shadow.camera.near   =  0.5;
-  sunLight.shadow.camera.far    = 100;
+  sunLight.shadow.camera.far    = 160;
   sunLight.shadow.bias          = -0.0003;
   scene.add(sunLight);
 
@@ -810,9 +609,12 @@ export function initFarm3DScene(canvas, onLoadingProgress) {
   // ── State (continued) ──
   const spinTargets = [];
   const walkers     = [];
+  const trees       = [];
+  const walkPos     = new THREE.Vector3();
+  const walkVel     = new THREE.Vector3();
 
   console.log(`[scene3d] Population started for ${MODEL_LAYOUT.length} models.`);
-  populateModels(scene, spinTargets, walkers, (n, total) => {
+  populateModels(scene, spinTargets, walkers, trees, (n, total) => {
     loadedCount = n;
     if (n === total) {
       console.log(`[scene3d] Loading complete: ${n}/${total}`);
@@ -853,21 +655,43 @@ export function initFarm3DScene(canvas, onLoadingProgress) {
     const dtSec  = dt * 0.001;
     
     // Windmills
-    windAccum   += dt * 0.002;   // ~2 rad/s  → one full turn every ~3 s
-    spinTargets.forEach((t) => {
-      if (t.userData.bladeGroup) {
-        t.userData.bladeGroup.rotation.z = windAccum;
-      }
+    windAccum   += dt * 0.0012;  // ~1.2 rad/s → one full turn every ~5 s
+    spinTargets.forEach((rotor) => {
+      rotor.rotation.z = windAccum;
     });
 
-    // Animals wander inside their pens
+    // Leaves and branches sway in the wind
+    trees.forEach((tree) => tree.update(frameTime * 0.001));
+
+    // Animals wander the pasture
     const states = walkers.map((w) => w.walker);
-    walkers.forEach(({ walker, holder, body }) => {
+    walkers.forEach((entry) => {
+      const { walker, animal, holder, body } = entry;
+      const prevX = walker.x, prevZ = walker.z;
       updateWalker(walker, dtSec, states);
-      holder.position.set(walker.x, 0, walker.z);
-      holder.rotation.y = walker.heading;
-      body.position.y   = walker.bob;
-      body.rotation.z   = walker.roll;
+
+      if (!animal) {
+        // Box stand-in for an animal that failed to load
+        holder.position.set(walker.x, 0, walker.z);
+        holder.rotation.y = walker.heading;
+        body.position.y   = walker.bob;
+        body.rotation.z   = walker.roll;
+        return;
+      }
+
+      // The wander logic owns where the animal is; the library turns that
+      // motion into footfalls, body sway and head movement.
+      walkPos.set(walker.x, 0, walker.z);
+      if (dtSec > 0) walkVel.set((walker.x - prevX) / dtSec, 0, (walker.z - prevZ) / dtSec);
+      animal.follow(walkPos, walkVel, { heading: walker.heading });
+
+      // Standing animals put their heads down to graze or peck.
+      const resting = walker.idleTimer > 0.3;
+      if (resting && !entry.grazing && Math.random() < 0.6) animal.play("eat", { loop: true });
+      if (!resting && entry.grazing) animal.stopAction("eat");
+      entry.grazing = resting;
+
+      animal.update(dtSec);
     });
   }
 

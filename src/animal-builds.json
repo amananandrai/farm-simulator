@@ -1,0 +1,13 @@
+{
+  "quality": "low",
+  "builds": {
+    "cow-holstein":    { "species": "cow",     "variant": "holstein",   "seed": 3, "sex": "female", "age": "adult" },
+    "cow-hereford":    { "species": "cow",     "variant": "hereford",   "seed": 5, "sex": "female", "age": "adult" },
+    "pig-largewhite":  { "species": "pig",     "variant": "largewhite", "seed": 2, "sex": "female", "age": "adult" },
+    "sheep-whiteface": { "species": "sheep",   "variant": "whiteface",  "seed": 4, "sex": "female", "age": "adult" },
+    "sheep-suffolk":   { "species": "sheep",   "variant": "suffolk",    "seed": 6, "sex": "female", "age": "adult" },
+    "goat-saanen":     { "species": "goat",    "variant": "saanen",     "seed": 2, "sex": "female", "age": "adult" },
+    "chicken-red":     { "species": "chicken", "variant": "red",        "seed": 2, "sex": "female", "age": "adult" },
+    "chicken-leghorn": { "species": "chicken", "variant": "leghorn",    "seed": 7, "sex": "female", "age": "adult" }
+  }
+}

@@ -65,3 +65,10 @@ Then visit `http://localhost:8080`.
 - `PLAN.md`: implementation plan
 - `.logs/`: progress logs
 - `index.html`, `styles.css`, `src/game.js`: game app
+
+## Intro scene assets
+
+- Buildings and fences: Quaternius farm buildings (CC0), in `assets/imported/quaternius/OBJ/`.
+- Trees: grown in the browser by [ez-tree](https://github.com/dgreenheck/ez-tree) (MIT).
+- Animals: [procedural-animals](https://github.com/majidmanzarpour/threejs-procedural-animals) (MIT), pinned to a commit in `package.json`. `scripts/bake-animals.mjs` builds each breed listed in `src/animal-builds.json` into `assets/generated/animals/` during `npm install` / `npm run build`.
+- The farm layout (buildings, lanes, fences, fields, animals, trees) is in `src/farm-layout.js`.

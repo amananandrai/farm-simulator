@@ -1,86 +1,12 @@
 /**
  * intro-local-obj.js
  * Canvas 2D fallback renderer — draws farm OBJ models without WebGL.
- * Shares MODEL_LAYOUT from scene3d.js so the two never drift apart.
+ * Draws the same farm as scene3d.js: both read farm-layout.js, which has no
+ * Three.js dependency, so this still works when Three.js fails to load.
  */
 
-import { PATH_Z, createWalker, updateWalker } from "./animal-wander.js";
-
-// Re-use the same layout defined in scene3d so both files stay in sync.
-// If scene3d.js is not available, the FALLBACK_LAYOUT below is used instead.
-let INTRO_LAYOUT;
-try {
-  const mod = await import("./scene3d.js");
-  INTRO_LAYOUT = mod.MODEL_LAYOUT.map((item) => ({
-    ...item,
-    file: `${item.name}.obj`,
-  }));
-} catch {
-  // scene3d.js unavailable — use local fallback copy
-  INTRO_LAYOUT = null;
-}
-
-const FALLBACK_LAYOUT = [
-  // ── Front row
-  { file: "SmallBarn.obj",    targetHeight: 4.5, position: [-16, 0,  2], rotationY: 0, palette: { body: "#d63a2a", roof: "#4a4a4a", trim: "#ffffff" } },
-  { file: "Silo.obj",         targetHeight: 6.5, position: [-13, 0, -5], rotationY: 0, palette: { body: "#e85a3a", roof: "#f4f4f4" } },
-  { file: "Silo_House.obj",   targetHeight: 5.8, position: [ -9, 0, -5], rotationY: 0, palette: { body: "#9db18d", roof: "#556b44" } },
-  { file: "Barn.obj",         targetHeight: 5.8, position: [ -7, 0,  3], rotationY: 0, palette: { body: "#d63a2a", roof: "#4a4a4a", trim: "#ffffff" } },
-  { file: "animal-pig",       targetHeight: 1.0, position: [-14, 0, 11.2], rotationY: 0.2, palette: { body: "#f5c4d0" }, isAnimal: true },
-  { file: "animal-pig",       targetHeight: 0.8, position: [-16, 0, 10.4], rotationY: -0.5, palette: { body: "#f5c4d0" }, isAnimal: true },
-  { file: "animal-pig",       targetHeight: 0.9, position: [-12.5, 0, 11.9], rotationY: 0.8, palette: { body: "#f5c4d0" }, isAnimal: true },
-  { file: "TowerWindmill.obj",targetHeight: 8.5, position: [ -2, 0, -4], rotationY: 0, palette: { body: "#b08f61", roof: "#5c4f3e" }, spin: true },
-  { file: "animal-cow",       targetHeight: 1.6, position: [-7, 0, 11.0], rotationY: 0.1, palette: { body: "#4a3428" }, isAnimal: true },
-  { file: "animal-cow",       targetHeight: 1.4, position: [-4.6, 0, 11.6], rotationY: -0.2, palette: { body: "#4a3428" }, isAnimal: true },
-  { file: "animal-cow",       targetHeight: 1.5, position: [-2.2, 0, 10.8], rotationY: 0.5, palette: { body: "#4a3428" }, isAnimal: true },
-  { file: "animal-cow",       targetHeight: 1.2, position: [-0.4, 0, 11.7], rotationY: -0.8, palette: { body: "#4a3428" }, isAnimal: true },
-  { file: "BigBarn.obj",      targetHeight: 7.2, position: [  3, 0,  4], rotationY: 0, palette: { body: "#d63a2a", roof: "#4a4a4a", trim: "#ffffff" } },
-  { file: "animal-sheep",     targetHeight: 1.1, position: [3.5, 0, 11.0], rotationY: -0.3, palette: { body: "#f0f0e8" }, isAnimal: true },
-  { file: "animal-sheep",     targetHeight: 0.9, position: [5, 0, 10.3], rotationY: 0.4, palette: { body: "#f0f0e8" }, isAnimal: true },
-  { file: "animal-sheep",     targetHeight: 1.0, position: [6.5, 0, 11.4], rotationY: -0.1, palette: { body: "#f0f0e8" }, isAnimal: true },
-  { file: "animal-sheep",     targetHeight: 0.8, position: [4.8, 0, 12.0], rotationY: 0.6, palette: { body: "#f0f0e8" }, isAnimal: true },
-  { file: "Well.obj",         targetHeight: 2.5, position: [  9, 0,  5], rotationY: 0, palette: { body: "#8f7c66", roof: "#a64937" } },
-  { file: "animal-duck",      targetHeight: 0.5, position: [11, 0, 10.6], rotationY: 0.2, palette: { body: "#f8f8f0" }, isAnimal: true },
-  { file: "animal-duck",      targetHeight: 0.4, position: [12, 0, 11.2], rotationY: 0.8, palette: { body: "#f8f8f0" }, isAnimal: true },
-  { file: "animal-duck",      targetHeight: 0.5, position: [13, 0, 10.4], rotationY: -0.4, palette: { body: "#f8f8f0" }, isAnimal: true },
-  { file: "animal-duck",      targetHeight: 0.45, position: [11.6, 0, 12.0], rotationY: 1.2, palette: { body: "#f8f8f0" }, isAnimal: true },
-  { file: "animal-duck",      targetHeight: 0.4, position: [12.8, 0, 11.9], rotationY: -0.8, palette: { body: "#f8f8f0" }, isAnimal: true },
-  { file: "ChickenCoop.obj",  targetHeight: 3.2, position: [ 11, 0,  6], rotationY: 0, palette: { body: "#c84832", roof: "#4a4a4a", trim: "#ffffff" } },
-  { file: "animal-chicken",   targetHeight: 0.6, position: [16.8, 0, 10.8], rotationY: -0.2, palette: { body: "#8b5a3c" }, isAnimal: true },
-  { file: "animal-chicken",   targetHeight: 0.5, position: [18, 0, 11.6], rotationY: 1.5, palette: { body: "#8b5a3c" }, isAnimal: true },
-  { file: "animal-chicken",   targetHeight: 0.55, position: [19.2, 0, 10.4], rotationY: -1.0, palette: { body: "#8b5a3c" }, isAnimal: true },
-  { file: "animal-chicken",   targetHeight: 0.45, position: [20.2, 0, 11.5], rotationY: 0.5, palette: { body: "#8b5a3c" }, isAnimal: true },
-  { file: "animal-chicken",   targetHeight: 0.6, position: [17.6, 0, 12.1], rotationY: 2.1, palette: { body: "#8b5a3c" }, isAnimal: true },
-  { file: "Windmill.obj",     targetHeight: 7.8, position: [ 14, 0, -3], rotationY: 0, palette: { body: "#9a8a6f", roof: "#4a4a4a" }, spin: true },
-  { file: "WaterTower.obj",   targetHeight: 7.5, position: [ 18, 0, -3], rotationY: 0, palette: { body: "#b89a7a", roof: "#6e5d4a" } },
-  { file: "OpenBarn.obj",     targetHeight: 6.2, position: [ 22, 0,  4], rotationY: 0, palette: { body: "#d63a2a", roof: "#4a4a4a", trim: "#ffffff" } },
-
-  // ── Back row (doubles the scene depth at Z = -11)
-  { file: "OpenBarn.obj",     targetHeight: 6.2, position: [-19, 0, -11], rotationY: 0, palette: { body: "#c84020", roof: "#3d3d3d", trim: "#f0f0f0" } },
-  { file: "Silo_House.obj",   targetHeight: 5.8, position: [-12, 0, -11], rotationY: 0, palette: { body: "#8ab07e", roof: "#4a5e35" } },
-  { file: "Barn.obj",         targetHeight: 5.8, position: [ -5, 0, -11], rotationY: 0, palette: { body: "#bf3525", roof: "#424242", trim: "#f8f8f8" } },
-  { file: "TowerWindmill.obj",targetHeight: 8.5, position: [  2, 0, -11], rotationY: 0, palette: { body: "#c4a26e", roof: "#6e5f4a" }, spin: true },
-  { file: "SmallBarn.obj",    targetHeight: 4.5, position: [  8, 0, -11], rotationY: 0, palette: { body: "#d63a2a", roof: "#4a4a4a", trim: "#ffffff" } },
-  { file: "WaterTower.obj",   targetHeight: 7.5, position: [ 15, 0, -11], rotationY: 0, palette: { body: "#c4a87a", roof: "#7a6a52" } },
-  { file: "Windmill.obj",     targetHeight: 7.8, position: [ 22, 0, -11], rotationY: 0, palette: { body: "#8a7a5f", roof: "#4a4a4a" }, spin: true },
-
-  // ── Trees (drawn as procedural trunk + stacked cones; see createTreeMesh)
-  { file: "tree_Mossy_Tr.obj",     targetHeight: 12.0, position: [-24, 0, -19], rotationY: 0, isTree: true },
-  { file: "tree_Walnut_L.obj",     targetHeight: 9.0, position: [-9, 0, -18], rotationY: 0.6, isTree: true },
-  { file: "tree_Sonnerat.obj",     targetHeight: 7.5, position: [5, 0, -19], rotationY: 1.8, isTree: true },
-  { file: "tree_Bark___S.obj",     targetHeight: 8.5, position: [18, 0, -18], rotationY: 2.6, isTree: true },
-  { file: "tree_Mossy_Tr.obj",     targetHeight: 11.0, position: [30, 0, -19], rotationY: 4.0, isTree: true },
-  { file: "tree_Walnut_L.obj",     targetHeight: 9.5, position: [-30, 0, -4], rotationY: 1.1, isTree: true },
-  { file: "tree_Bark___S.obj",     targetHeight: 8.0, position: [-27, 0, 4], rotationY: 3.3, isTree: true },
-  { file: "tree_Sonnerat.obj",     targetHeight: 7.0, position: [30, 0, 0], rotationY: 0.4, isTree: true },
-  { file: "tree_Walnut_L.obj",     targetHeight: 8.5, position: [33, 0, -8], rotationY: 5.1, isTree: true },
-];
-
-// Fence line constants (mirror scene3d.js values)
-const FENCE_Z       =  9;   // front fence — in front of buildings
-const FENCE_Z_BACK  = -2;   // back fence  — between front and back rows
-const FENCE_START_X = -50;
-const FENCE_END_X   =  50;
+import { createWalker, updateWalker } from "./animal-wander.js";
+import { FENCE_RUNS, GROUND_PATCHES, MODEL_LAYOUT, getCinematicPanCamera } from "./farm-layout.js";
 
 // Sun direction (mirrors SUN_PHI_DEG / SUN_THETA_DEG in scene3d.js: 45° down
 // from overhead, 30° left of the camera-facing +Z axis).
@@ -89,27 +15,18 @@ const SUN_DIR = (() => {
   return [Math.sin(phi) * Math.sin(theta), Math.cos(phi), Math.sin(phi) * Math.cos(theta)];
 })();
 
-// Fallback layout entries name animals by file; the wander pens are keyed by
-// the FBX model name used in scene3d.js.
-const ANIMAL_SPECIES = {
-  "animal-pig":     "Pig",
-  "animal-cow":     "CowBlW",
-  "animal-sheep":   "SheepWhite",
-  "animal-duck":    "DuckWhite",
-  "animal-chicken": "ChickenBrown",
-};
-
-// Body colour per species, for layouts that carry no palette (MODEL_LAYOUT
-// from scene3d.js leaves animal colours to the FBX materials).
+// Body colour per species: the shared layout leaves animal colours to the
+// FBX materials, which this renderer doesn't load.
 const ANIMAL_COLORS = {
-  Pig:          "#f5c4d0",
-  CowBlW:       "#4a3428",
-  SheepWhite:   "#f0f0e8",
-  DuckWhite:    "#f8f8f0",
-  ChickenBrown: "#8b5a3c",
+  pig:     "#f5c4d0",
+  cow:     "#4a3428",
+  sheep:   "#f0f0e8",
+  goat:    "#e8e2d4",
+  chicken: "#8b5a3c",
 };
 
-const LAYOUT = INTRO_LAYOUT ?? FALLBACK_LAYOUT;
+const LAYOUT = MODEL_LAYOUT.map((item) => ({ ...item, file: `${item.name}.obj` }));
+const PATCH_COLORS = { dirt: "rgb(196,168,106)", rut: "rgb(176,136,72)", soil: "rgb(110,74,44)" };
 const OBJ_BASE_PATH = "./assets/imported/quaternius/OBJ/";
 
 // ─── Math helpers ────────────────────────────────────────────────────────────
@@ -376,60 +293,7 @@ function drawLoadingState(ctx, w, h, message, loaded, total) {
   ctx.textAlign = "left";
 }
 
-// ─── Camera sequences (mirrors scene3d.js) ───────────────────────────────────
-
-/** Three-phase sweep: left → right → left → ease to centre and hold */
-function getCinematicPanCamera(frameTime) {
-  const t = Math.min(1, frameTime / 18000);
-  function smooth(x) { return x * x * (3 - 2 * x); }
-
-  let trackX;
-  if (t < 0.4) {
-    trackX = -20 + 42 * smooth(t / 0.4);         // ←→ left → right
-  } else if (t < 0.8) {
-    trackX = 22 - 42 * smooth((t - 0.4) / 0.4);  // →← right → left
-  } else {
-    trackX = -20 + 20 * smooth((t - 0.8) / 0.2); // ease back to centre
-  }
-  return { pos: [trackX - 6, 10, 22], target: [trackX, 2, 0] };
-}
-
-function ease(t) { return t * t * (3 - 2 * t); }
-
-function getAlternateCinematicCamera(frameTime) {
-  const t = (frameTime * 0.00015) % 1;
-
-  if (t < 0.3) {
-    const p = ease(t / 0.3);
-    return {
-      pos:    [18 - p*6, 4 + p*8, 5 - p*3],
-      target: [11.2 - p*8, 4 + p, -1.5 - p*3],
-    };
-  }
-  if (t < 0.55) {
-    const p     = (t - 0.3) / 0.25;
-    const angle = Math.PI * 0.3 + p * Math.PI * 0.6;
-    const r     = 20 - p * 2;
-    return {
-      pos:    [Math.cos(angle)*r, 11 + Math.sin(p*Math.PI)*3, Math.sin(angle)*r],
-      target: [-2 + p*4, 3.5 - p, -2 + p*2],
-    };
-  }
-  if (t < 0.8) {
-    const p = 1 - (1 - (t-0.55)/0.25) ** 2;
-    return {
-      pos:    [-18 + p*5, 14 - p*6, 12 - p*18],
-      target: [-8.5 + p*3, 4 - p*1.5, -9 + p*4],
-    };
-  }
-  const p = ease((t - 0.8) / 0.2);
-  return {
-    pos:    [-13 + p*13, 8 + p*10, -6 + p*27],
-    target: [-5.5 + p*5.5, 2.5 + p*0.5, -5 + p*5],
-  };
-}
-
-// ─── Public API ──────────────────────────────────────────────────────────────
+// ─── Camera sequences (the default pan comes from farm-layout.js) ───────────────────────────────────
 
 export function initFallbackObjIntro(canvas) {
   const ctx = canvas?.getContext("2d");
@@ -460,38 +324,24 @@ export function initFallbackObjIntro(canvas) {
     }
     const tileWidth = Math.max(0.5, maxX - minX);
     const tiles = [];
-    // Tile fence along both the front (Z=9) and back (Z=-2) fence lines
-    for (const fz of [FENCE_Z, FENCE_Z_BACK]) {
-      let x = FENCE_START_X;
-      while (x <= FENCE_END_X) {
+    // Whole tiles along each run, stretched slightly to end on its corner
+    // or gate post (mirrors buildAllFenceLines() in scene3d.js).
+    for (const [x1, z1, x2, z2] of FENCE_RUNS) {
+      const length = Math.hypot(x2 - x1, z2 - z1);
+      const count  = Math.max(1, Math.round(length / tileWidth));
+      for (let i = 0; i < count; i++) {
+        const t = (i + 0.5) / count;
         tiles.push({
           file: "Fence.obj",
           targetHeight: 1.8,
-          position: [x + tileWidth * 0.5, 0, fz],
-          rotationY: 0,
+          position: [x1 + (x2 - x1) * t, 0, z1 + (z2 - z1) * t],
+          rotationY: Math.atan2(z2 - z1, x2 - x1),
+          scaleX: length / count / tileWidth,
           paletteRgb: { body: { r: 230, g: 230, b: 225 } },
           mesh: fenceMesh,
         });
-        x += tileWidth;
       }
     }
-    
-    // Add side (vertical) fences
-    for (const fx of [FENCE_START_X, FENCE_END_X]) {
-      let z = FENCE_Z_BACK;
-      while (z <= FENCE_Z) {
-        tiles.push({
-          file: "Fence.obj",
-          targetHeight: 1.8,
-          position: [fx, 0, z + tileWidth * 0.5],
-          rotationY: Math.PI / 2,
-          paletteRgb: { body: { r: 230, g: 230, b: 225 } },
-          mesh: fenceMesh,
-        });
-        z += tileWidth;
-      }
-    }
-    
     return tiles;
   }
 
@@ -523,7 +373,7 @@ export function initFallbackObjIntro(canvas) {
       const items = [{ ...layout, file, paletteRgb, mesh }];
 
       if (layout.isAnimal) {
-        const species = layout.name ?? ANIMAL_SPECIES[layout.file];
+        const species = layout.name;
         paletteRgb.body ??= hexToRgb(ANIMAL_COLORS[species] ?? "#c8b4aa");
         let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
         for (const [x, , z] of mesh.vertices) {
@@ -540,29 +390,6 @@ export function initFallbackObjIntro(canvas) {
         });
       }
 
-      // Procedurally add blades for windmills so we don't spin the whole building
-      if ((layout.name ?? layout.file ?? "").toLowerCase().includes("windmill")) {
-        const span = layout.targetHeight * 0.38;
-        const width = layout.targetHeight * 0.05;
-        const hubY = layout.targetHeight * 0.75;
-        const hubZ = layout.targetHeight * 0.2; // pushed forward so it doesn't clip the tower
-        const verts = [
-          [-width, hubY - span, hubZ], [width, hubY - span, hubZ], [width, hubY + span, hubZ], [-width, hubY + span, hubZ],
-          [-span, hubY - width, hubZ], [span, hubY - width, hubZ], [span, hubY + width, hubZ], [-span, hubY + width, hubZ]
-        ];
-        const faces = [
-          [0,1,2], [0,2,3], [0,2,1], [0,3,2],
-          [4,5,6], [4,6,7], [4,6,5], [4,7,6]
-        ];
-        items.push({
-          position: layout.position,
-          rotationY: layout.rotationY,
-          isBlade: true,
-          hubY,
-          mesh: { vertices: verts, faces },
-          paletteRgb: { body: { r: 50, g: 45, b: 40 } }
-        });
-      }
       return items;
     }),
   ])
@@ -629,26 +456,31 @@ export function initFallbackObjIntro(canvas) {
       return [cx + (dot(c, right) * focal) / z, cy - (dot(c, up) * focal) / z];
     }
 
-    // Flat strip on the ground, drawn under every model (it's at y≈0, so
-    // nothing can be behind it). Split into short pieces so the part near the
-    // camera can be skipped without losing the rest.
-    function drawGroundStrip(z0, z1, fill) {
+    // Flat rectangles on the ground, drawn under every model (they're at
+    // y≈0, so nothing can be behind them). Split into small cells so the part
+    // behind the camera can be skipped without losing the rest.
+    function drawGroundRect(x0, x1, z0, z1, fill) {
       ctx.fillStyle = fill;
-      for (let x = FENCE_START_X - 4; x < FENCE_END_X + 4; x += 2) {
-        const pts = [[x, 0, z0], [x + 2.05, 0, z0], [x + 2.05, 0, z1], [x, 0, z1]].map(project);
-        if (pts.some((p) => !p)) continue;
-        ctx.beginPath();
-        ctx.moveTo(pts[0][0], pts[0][1]);
-        for (let i = 1; i < 4; i++) ctx.lineTo(pts[i][0], pts[i][1]);
-        ctx.closePath();
-        ctx.fill();
+      const nx = Math.max(1, Math.ceil((x1 - x0) / 2));
+      const nz = Math.max(1, Math.ceil((z1 - z0) / 2));
+      const sx = (x1 - x0) / nx, sz = (z1 - z0) / nz;
+      for (let i = 0; i < nx; i++) {
+        for (let k = 0; k < nz; k++) {
+          const xa = x0 + i * sx, xb = xa + sx * 1.03, za = z0 + k * sz, zb = za + sz * 1.03;
+          const pts = [[xa, 0, za], [xb, 0, za], [xb, 0, zb], [xa, 0, zb]].map(project);
+          if (pts.some((p) => !p)) continue;
+          ctx.beginPath();
+          ctx.moveTo(pts[0][0], pts[0][1]);
+          for (let j = 1; j < 4; j++) ctx.lineTo(pts[j][0], pts[j][1]);
+          ctx.closePath();
+          ctx.fill();
+        }
       }
     }
 
-    // Dirt lane and wheel ruts (mirror addGround() in scene3d.js)
-    drawGroundStrip(PATH_Z - 1.75, PATH_Z + 1.75, "rgb(196,168,106)");
-    for (const side of [-0.9, 0.9]) {
-      drawGroundStrip(PATH_Z + side - 0.3, PATH_Z + side + 0.3, "rgb(176,136,72)");
+    // Lanes, aprons, wheel tracks and crop soil from the shared layout
+    for (const { x0, x1, z0, z1, kind } of GROUND_PATCHES) {
+      drawGroundRect(x0, x1, z0, z1, PATCH_COLORS[kind]);
     }
 
     const polygons = [];
@@ -661,7 +493,7 @@ export function initFallbackObjIntro(canvas) {
       const origin = walker ? [walker.x, 0, walker.z] : model.position;
 
       const worldVerts = model.mesh.vertices.map((v) => {
-        let vx = v[0], vy = v[1], vz = v[2];
+        let vx = v[0] * (model.scaleX ?? 1), vy = v[1], vz = v[2];
         if (model.isBlade) {
           // Spin blades around the Z axis relative to their hub
           const ca = Math.cos(-windAccum), sa = Math.sin(-windAccum);

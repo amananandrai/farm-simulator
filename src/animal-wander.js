@@ -8,24 +8,25 @@
  * heading 0 facing +Z (the direction the FarmAnimals models face).
  */
 
-// Front fence line (mirrors FENCE_Z in scene3d.js) and the dirt lane beyond.
+// Front fence line (mirrors FARM.frontZ in farm-layout.js) and the road beyond.
 const FENCE_Z       = 9;
 export const PATH_Z = 14.5;
 
 // Open ground outside the front fence where the animals roam. It runs along
 // most of the fence and over the near edge of the lane; past ROAM_MAX_Z the
 // animals would drop out of the intro camera's view.
-const ROAM_AREA = { minX: -40, maxX: 40, minZ: FENCE_Z + 0.4, maxZ: 13.6 };
+const ROAM_AREA = { minX: -39, maxX: 39, minZ: FENCE_Z + 0.4, maxZ: 13.6 };
 
-// Per species: walking speed (units/s), step rate (steps per unit walked),
-// side-to-side sway per step, how far from its starting spot an animal may
-// roam along the fence, and how often it breaks into a trot.
+// Per species: walking speed (m/s), body radius (half its length, for spacing),
+// step rate and sway (only used by the Canvas fallback's stand-in gait), how
+// far from its starting spot an animal may roam along the fence, and how often
+// it breaks into a trot.
 const SPECIES = {
-  Pig:          { speed: 0.55, stepRate: 2.6, sway: 0.05, roam: 11, trotChance: 0.20 },
-  CowBlW:       { speed: 0.60, stepRate: 1.6, sway: 0.03, roam: 16, trotChance: 0.05 },
-  SheepWhite:   { speed: 0.60, stepRate: 2.4, sway: 0.04, roam: 13, trotChance: 0.12 },
-  DuckWhite:    { speed: 0.45, stepRate: 6.0, sway: 0.14, roam:  8, trotChance: 0.20 },
-  ChickenBrown: { speed: 0.70, stepRate: 5.0, sway: 0.08, roam: 10, trotChance: 0.30 },
+  pig:     { speed: 0.70, radius: 0.70, stepRate: 2.6, sway: 0.05, roam: 11, trotChance: 0.15 },
+  cow:     { speed: 0.80, radius: 1.15, stepRate: 1.6, sway: 0.03, roam: 16, trotChance: 0.04 },
+  sheep:   { speed: 0.70, radius: 0.65, stepRate: 2.4, sway: 0.04, roam: 13, trotChance: 0.10 },
+  goat:    { speed: 0.80, radius: 0.60, stepRate: 2.6, sway: 0.04, roam: 12, trotChance: 0.15 },
+  chicken: { speed: 0.45, radius: 0.22, stepRate: 5.0, sway: 0.08, roam: 10, trotChance: 0.25 },
 };
 
 const randRange = (min, max) => min + Math.random() * (max - min);
@@ -39,12 +40,15 @@ function wrapAngle(a) {
 
 /**
  * @param {object} opts
- * @param {string} opts.species  Key into SPECIES (e.g. "CowBlW")
+ * @param {string} opts.species  Key into SPECIES (e.g. "cow")
  * @param {number} opts.x, opts.z, opts.heading  Starting pose
  * @param {number} opts.height   Model height (scales bob and step rate)
- * @param {number} opts.radius   Half the model's longest horizontal side
+ * @param {number} [opts.radius] Half the model's longest horizontal side
+ *                                (defaults to the species' own)
  */
 export function createWalker({ species, x, z, heading, height, radius }) {
+  const kind = SPECIES[species] ?? SPECIES.sheep;
+  radius ??= kind.radius;
   // Keep the body clear of the fence. Using 80% of the half-length lets a
   // nose poke through the rails, which reads as grazing, not clipping.
   const inset = radius * 0.8;
@@ -52,7 +56,6 @@ export function createWalker({ species, x, z, heading, height, radius }) {
     minX: ROAM_AREA.minX + inset, maxX: ROAM_AREA.maxX - inset,
     minZ: ROAM_AREA.minZ + inset, maxZ: ROAM_AREA.maxZ - inset,
   };
-  const kind = SPECIES[species] ?? SPECIES.SheepWhite;
   // Scatter the starting pose a little so each visit opens on a different
   // arrangement of the herd.
   return {
@@ -75,6 +78,8 @@ export function createWalker({ species, x, z, heading, height, radius }) {
     target: null,
     trotting: false,
     moveTime: 0,
+    avoidTimer: 0,   // seconds left to finish turning away from a neighbour
+    blockedCount: 0, // detours tried in a row without getting clear
     clock: 0,
     noisePhase: [Math.random() * 10, Math.random() * 10],
     // Short random start so the herd doesn't set off in lockstep.
@@ -83,7 +88,20 @@ export function createWalker({ species, x, z, heading, height, radius }) {
   };
 }
 
-function pickWanderTarget(walker, awayFrom = null) {
+/** True if the straight walk to (x, z) keeps clear of every other animal. */
+function pathIsClear(walker, x, z, walkers) {
+  const dx = x - walker.x, dz = z - walker.z;
+  const len2 = dx * dx + dz * dz || 1;
+  for (const other of walkers) {
+    if (other === walker) continue;
+    const t = clamp(((other.x - walker.x) * dx + (other.z - walker.z) * dz) / len2, 0, 1);
+    const gap = Math.hypot(walker.x + dx * t - other.x, walker.z + dz * t - other.z);
+    if (gap < (walker.radius + other.radius) * 0.8) return false;
+  }
+  return true;
+}
+
+function pickWanderTarget(walker, walkers, awayFrom = null) {
   const { area, x: px, z: pz } = walker;
   const minX = Math.max(area.minX, walker.homeX - walker.roam);
   const maxX = Math.min(area.maxX, walker.homeX + walker.roam);
@@ -96,15 +114,24 @@ function pickWanderTarget(walker, awayFrom = null) {
     const x = clamp(px + Math.cos(angle) * dist, minX, maxX);
     const z = clamp(pz + Math.sin(angle) * dist, area.minZ, area.maxZ);
     if (Math.hypot(x - px, z - pz) < 1.2) continue;
-    if (awayFrom && (x - px) * (px - awayFrom.x) + (z - pz) * (pz - awayFrom.z) <= 0) continue;
+    if (awayFrom) {
+      if ((x - px) * (px - awayFrom.x) + (z - pz) * (pz - awayFrom.z) <= 0) continue;
+    } else if (i < 8 && Math.abs(wrapAngle(Math.atan2(x - px, z - pz) - walker.heading)) > 2.0) {
+      // Prefer somewhere broadly ahead, so a new stroll rarely starts with an
+      // about-turn on the spot.
+      continue;
+    }
+    // The meadow is shallow, so a stroll aimed past a neighbour ends in a
+    // standoff. Look for open ground first.
+    if (i < 9 && !pathIsClear(walker, x, z, walkers)) continue;
     return { x, z };
   }
   // Boxed in: head back toward home.
   return { x: clamp(walker.homeX, minX, maxX), z: randRange(area.minZ, area.maxZ) };
 }
 
-function startWalking(walker, awayFrom = null) {
-  walker.target   = pickWanderTarget(walker, awayFrom);
+function startWalking(walker, walkers, awayFrom = null) {
+  walker.target   = pickWanderTarget(walker, walkers, awayFrom);
   walker.trotting = Math.random() < walker.trotChance;
   walker.moveTime = 0;
 }
@@ -112,6 +139,7 @@ function startWalking(walker, awayFrom = null) {
 /** Advance one walker by dtSec, avoiding the other walkers in the list. */
 export function updateWalker(walker, dtSec, walkers) {
   walker.clock += dtSec;
+  walker.avoidTimer = Math.max(0, walker.avoidTimer - dtSec);
 
   // Scattered start positions can spawn two animals overlapping. Ease such a
   // pair apart over a few frames (per call, not per second, so this also
@@ -134,10 +162,10 @@ export function updateWalker(walker, dtSec, walkers) {
     // Settle the step bob back to rest while standing.
     walker.bob  *= 0.85;
     walker.roll *= 0.85;
-    if (walker.idleTimer <= 0) startWalking(walker);
+    if (walker.idleTimer <= 0 && !walker.target) startWalking(walker, walkers);
     return;
   }
-  if (!walker.target) startWalking(walker);
+  if (!walker.target) startWalking(walker, walkers);
 
   const dx = walker.target.x - walker.x;
   const dz = walker.target.z - walker.z;
@@ -145,7 +173,7 @@ export function updateWalker(walker, dtSec, walkers) {
   if (dist < 0.4) {
     walker.target = null;
     // Restless animals often set straight off again; calmer ones stop to graze.
-    if (Math.random() < 0.2 + walker.restless * 0.35) startWalking(walker);
+    if (Math.random() < 0.2 + walker.restless * 0.35) startWalking(walker, walkers);
     else walker.idleTimer = randRange(0.6, 2 + (1 - walker.restless) * 3);
     return;
   }
@@ -174,17 +202,38 @@ export function updateWalker(walker, dtSec, walkers) {
   const nextZ = clamp(walker.z + Math.cos(walker.heading) * pace, area.minZ, area.maxZ);
 
   // Don't walk into a neighbour: if this step closes in on one that's already
-  // too near, turn and head somewhere on the far side of it instead.
+  // too near, hold still and head somewhere on the far side of it instead.
   for (const other of walkers) {
     if (other === walker) continue;
     const minGap = (walker.radius + other.radius) * 0.7;
     const nextGap = Math.hypot(nextX - other.x, nextZ - other.z);
     if (nextGap < minGap && nextGap < Math.hypot(walker.x - other.x, walker.z - other.z)) {
-      startWalking(walker, other);
+      // Pick the detour once, then give the turn time to finish. Choosing a
+      // fresh target on every blocked frame made the heading chase a new
+      // direction each time, which spun the animal round on the spot.
+      if (walker.avoidTimer <= 0) {
+        walker.blockedCount += 1;
+        if (walker.blockedCount > 2) {
+          // Hemmed in: stand and graze until the neighbours move on.
+          walker.blockedCount = 0;
+          walker.target = null;
+          walker.idleTimer = randRange(0.8, 2.2);
+        } else {
+          // Pause a beat before turning away, like an animal that has
+          // noticed its neighbour, so back-to-back detours don't read as
+          // spinning.
+          startWalking(walker, walkers, other);
+          walker.idleTimer  = randRange(0.4, 1.2);
+          walker.avoidTimer = walker.idleTimer + 1.2;
+        }
+      }
+      walker.bob  *= 0.85;
+      walker.roll *= 0.85;
       return;
     }
   }
 
+  walker.blockedCount = 0;
   walker.x = nextX;
   walker.z = nextZ;
 

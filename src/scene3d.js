@@ -42,7 +42,7 @@ function setMaterialColorSpace(material) {
   }
 }
 
-function prepareObject(object, isAnimal) {
+function prepareObject(object) {
   object.traverse((child) => {
     if (!child.isMesh) return;
     child.castShadow    = true;
@@ -153,7 +153,7 @@ function placeObject(scene, object, layout, spinTargets, walkers) {
 
   normalizeObjectHeight(object, layout.targetHeight);
   // Trees bring their own textured, alpha-tested materials; leave them alone.
-  if (!layout.isTree) prepareObject(object, layout.isAnimal);
+  if (!layout.isTree) prepareObject(object);
 
   const holder = new THREE.Group();
   holder.position.set(...layout.position);
@@ -500,50 +500,6 @@ async function populateModels(scene, spinTargets, walkers, trees, onProgress) {
   
 }
 
-// ─── Cinematic camera sequences ──────────────────────────────────────────────
-
-function ease(t) {
-  return t * t * (3 - 2 * t); // smoothstep
-}
-
-function easeOut(t) {
-  return 1 - (1 - t) * (1 - t);
-}
-
-/** Alternate: four-shot cinematic sequence */
-function getAlternateCinematicCamera(frameTime) {
-  const t = (frameTime * 0.00015) % 1;
-
-  if (t < 0.3) {
-    const p = ease(t / 0.3);
-    return {
-      pos:    [18 - p * 6,  4 + p * 8,  5 - p * 3],
-      target: [11.2 - p * 8, 4 + p, -1.5 - p * 3],
-    };
-  }
-  if (t < 0.55) {
-    const p     = (t - 0.3) / 0.25;
-    const angle = Math.PI * 0.3 + p * Math.PI * 0.6;
-    const r     = 20 - p * 2;
-    return {
-      pos:    [Math.cos(angle) * r, 11 + Math.sin(p * Math.PI) * 3, Math.sin(angle) * r],
-      target: [-2 + p * 4, 3.5 - p, -2 + p * 2],
-    };
-  }
-  if (t < 0.8) {
-    const p = easeOut((t - 0.55) / 0.25);
-    return {
-      pos:    [-18 + p * 5, 14 - p * 6, 12 - p * 18],
-      target: [-8.5 + p * 3, 4 - p * 1.5, -9 + p * 4],
-    };
-  }
-  const p = ease((t - 0.8) / 0.2);
-  return {
-    pos:    [-13 + p * 13, 8 + p * 10, -6 + p * 27],
-    target: [-5.5 + p * 5.5, 2.5 + p * 0.5, -5 + p * 5],
-  };
-}
-
 // ─── Public API ──────────────────────────────────────────────────────────────
 
 export function initFarm3DScene(canvas, onLoadingProgress) {
@@ -612,12 +568,9 @@ export function initFarm3DScene(canvas, onLoadingProgress) {
   const trees       = [];
   const walkPos     = new THREE.Vector3();
   const walkVel     = new THREE.Vector3();
-
-  console.log(`[scene3d] Population started for ${MODEL_LAYOUT.length} models.`);
   populateModels(scene, spinTargets, walkers, trees, (n, total) => {
     loadedCount = n;
     if (n === total) {
-      console.log(`[scene3d] Loading complete: ${n}/${total}`);
       isLoaded = true;
     }
     onLoadingProgress?.(n, total);
@@ -642,9 +595,7 @@ export function initFarm3DScene(canvas, onLoadingProgress) {
   const resizeObserver = new ResizeObserver(applySize);
   resizeObserver.observe(canvas);
 
-  // ── Loading overlay (drawn on top via 2D canvas overlay, if one is supplied) ──
-  // We handle it in the render function by rendering a placeholder scene.
-  const loadingGeo = new THREE.PlaneGeometry(1, 1); // dummy
+  // Plain backdrop shown until the models have loaded
   const loadingScene = new THREE.Scene();
   loadingScene.background = new THREE.Color(0xc2dff5);
 
@@ -706,25 +657,6 @@ export function initFarm3DScene(canvas, onLoadingProgress) {
     renderer.render(isLoaded ? scene : loadingScene, camera);
   }
 
-  /** Four-shot cinematic sequence */
-  function renderAlternateIntro(frameTime = 0) {
-    tickAnimations(frameTime);
-    const { pos, target } = getAlternateCinematicCamera(frameTime);
-    camera.position.set(...pos);
-    camera.lookAt(...target);
-    renderer.render(isLoaded ? scene : loadingScene, camera);
-  }
-
-  /** Idle orbit — useful after intro completes */
-  function renderIdleOrbit(frameTime = 0) {
-    tickAnimations(frameTime);
-    const t   = frameTime * 0.00008;
-    const r   = 28;
-    camera.position.set(Math.cos(t) * r, 13, Math.sin(t) * r);
-    camera.lookAt(0, 3, 0);
-    renderer.render(scene, camera);
-  }
-
   /** Dispose all GPU resources */
   function dispose() {
     resizeObserver.disconnect();
@@ -745,9 +677,6 @@ export function initFarm3DScene(canvas, onLoadingProgress) {
     /** Primary render entry-point — stable left→right cinematic pan */
     renderFrame:          renderIntroFrame,
     renderIntroFrame,
-    renderAlternateIntro,
-    renderIdleOrbit,
-    /** @deprecated use renderFrame */
     resize: applySize,
     dispose,
     /** True once all models have finished loading */

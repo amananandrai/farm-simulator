@@ -30,7 +30,7 @@
         <div class="weather-indicator">
           <img src="./assets/icons/sun.svg" id="weatherSun" alt="Sunny" class="weather-icon" />
           <img src="./assets/icons/rain.svg" id="weatherRain" alt="Rainy" class="weather-icon hidden" />
-          <span id="weatherText">Clear</span>
+          <span id="weatherText">Dry night</span>
         </div>
       </header>
 
@@ -67,12 +67,13 @@
             <div class="rules-card">
               <h3>Gameplay Rules</h3>
               <ul>
-                <li>Prepare grass with Hoe (1).</li>
+                <li>Prepare grass with Hoe (1). Hoe also clears weeds, and used twice on a growing crop pulls it up.</li>
                 <li>Pick a seed card and plant with Seed (2).</li>
-                <li>Water crops with Water (3) based on each seed capacity.</li>
+                <li>Water crops with Water (3); a watered crop grows overnight. Watering also treats pests.</li>
+                <li>Weeds and pests each halve a crop's growth until you deal with them.</li>
                 <li>Harvest mature crops with Harvest (4).</li>
-                <li>Reach each level goal before season days run out.</li>
-                <li>Press B to buy seeds, N for next level, R to restart run.</li>
+                <li>The weather badge is tonight's forecast: rain waters every crop for you.</li>
+                <li>Reach each level goal before season days run out. Press B to buy seeds, N for the next level, R to retry a failed level.</li>
               </ul>
               <div class="rules-meta">
                 <p id="rulesDifficultyText">Difficulty: Loading...</p>
@@ -183,7 +184,7 @@
     </main>
   </div>
   <div class="ui-tooltip hidden" id="uiTooltip" role="status" aria-live="polite"></div>
-  <script type="module" src="./src/game.js?v=10"></script>
+  <script type="module" src="./src/game.js?v=11"></script>
 </body>
 
 </html>

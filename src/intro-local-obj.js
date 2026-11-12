@@ -293,8 +293,6 @@ function drawLoadingState(ctx, w, h, message, loaded, total) {
   ctx.textAlign = "left";
 }
 
-// ─── Camera sequences (the default pan comes from farm-layout.js) ───────────────────────────────────
-
 export function initFallbackObjIntro(canvas) {
   const ctx = canvas?.getContext("2d");
   if (!canvas || !ctx) return { renderFrame: () => {}, renderIntroFrame: () => {}, resize: () => {}, dispose: () => {} };
@@ -309,8 +307,7 @@ export function initFallbackObjIntro(canvas) {
     walkers:        [],
   };
 
-  // Delta-time windmill accumulator
-  let windAccum    = 0;
+  // Previous frame time, for delta-time animal movement
   let lastFrameTs  = 0;
 
   // ── Asset loading ──
@@ -430,10 +427,9 @@ export function initFallbackObjIntro(canvas) {
       return;
     }
 
-    // Delta-time windmill rotation and animal wandering
+    // Delta-time animal wandering
     const dt     = Math.min(Math.max(frameTime - lastFrameTs, 0), 100);
     lastFrameTs  = frameTime;
-    windAccum   += dt * 0.002;  // match scene3d.js speed: ~2 rad/s
     state.walkers.forEach((walker) => updateWalker(walker, dt * 0.001, state.walkers));
 
     const { pos: cameraPos, target } = getCamera(frameTime);
@@ -494,13 +490,6 @@ export function initFallbackObjIntro(canvas) {
 
       const worldVerts = model.mesh.vertices.map((v) => {
         let vx = v[0] * (model.scaleX ?? 1), vy = v[1], vz = v[2];
-        if (model.isBlade) {
-          // Spin blades around the Z axis relative to their hub
-          const ca = Math.cos(-windAccum), sa = Math.sin(-windAccum);
-          const ox = vx, oy = vy - model.hubY;
-          vx = ox * ca - oy * sa;
-          vy = ox * sa + oy * ca + model.hubY;
-        }
         if (walker) {
           // Step sway about the body's forward (Z) axis, then the step bounce
           const cr = Math.cos(walker.roll), sr = Math.sin(walker.roll);
@@ -585,10 +574,6 @@ export function initFallbackObjIntro(canvas) {
     rasterise(frameTime, getCinematicPanCamera);
   }
 
-  function renderAlternateIntro(frameTime = 0) {
-    rasterise(frameTime, getAlternateCinematicCamera);
-  }
-
   function dispose() {
     resizeObserver.disconnect();
   }
@@ -597,7 +582,6 @@ export function initFallbackObjIntro(canvas) {
     /** Default entry-point — stable left→right cinematic pan */
     renderFrame:          renderIntroFrame,
     renderIntroFrame,
-    renderAlternateIntro,
     resize:  applySize,
     dispose,
     get isLoaded()    { return !state.loading && !state.failed; },

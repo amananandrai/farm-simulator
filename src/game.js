@@ -1,7 +1,6 @@
 const canvas = document.getElementById("gameCanvas");
 const ctx = canvas.getContext("2d");
 const scene3dCanvas = document.getElementById("scene3dCanvas");
-const canvasStackEl = document.getElementById("canvasStack");
 const gamePanelEl = document.querySelector(".game-panel");
 
 const statusTextEl = document.getElementById("statusText");
@@ -20,14 +19,7 @@ const toolButtons = Array.from(document.querySelectorAll(".tool-button"));
 const seedSelectorEl = document.getElementById("seedSelector");
 let seedButtons = [];
 const seedHintTextEl = document.getElementById("seedHintText");
-const inventoryPanelEl = document.getElementById("inventoryPanel");
 const nudgeBannerEl = document.getElementById("nudgeBanner");
-const walkthroughPanelEl = document.getElementById("walkthroughPanel");
-const walkthroughTextEl = document.getElementById("walkthroughText");
-const walkthroughStepMetaEl = document.getElementById("walkthroughStepMeta");
-const walkthroughNextEl = document.getElementById("walkthroughNext");
-const walkthroughSkipEl = document.getElementById("walkthroughSkip");
-const walkthroughReplayEl = document.getElementById("walkthroughReplay");
 const uiTooltipEl = document.getElementById("uiTooltip");
 const introOverlayEl = document.getElementById("introOverlay");
 const introCaptionEl = document.getElementById("introCaption");
@@ -43,17 +35,10 @@ const rulesStreakTextEl = document.getElementById("rulesStreakText");
 const applyToolBtnEl = document.getElementById("applyToolBtn");
 const buySeedsBtnEl = document.getElementById("buySeedsBtn");
 const endDayBtnEl = document.getElementById("endDayBtn");
-const inventoryToggleBtnEl = document.getElementById("inventoryToggleBtn");
 const nextLevelBtnEl = document.getElementById("nextLevelBtn");
 const restartBtnEl = document.getElementById("restartBtn");
-const inventoryPinned = !inventoryToggleBtnEl;
-
-// Safety: remove walkthrough UI if a stale cached HTML still includes it.
-document.querySelectorAll(".walkthrough-panel").forEach((panel) => panel.remove());
 
 const seedStockElements = {};
-const PREMIUM_ASSET_FILES = {};
-const premiumAssets = {};
 const cropSprites = {};
 let nudgeTimer = null;
 let farm3DScene = null;
@@ -66,9 +51,6 @@ const toolSpritePaths = {
 
 const COLS = 12;
 const ROWS = 8;
-const TILE = 56;
-const FIELD_X = 34;
-const FIELD_Y = 90;
 const BASE_ISO_TILE_W = 74;
 const BASE_ISO_TILE_H = 38;
 let ISO_SCALE = 1;
@@ -98,7 +80,6 @@ const appState = {
   introStartedAt: -1,   // -1 = not yet started; set to actual frameTime on first render frame
   introCaptionIndex: -1,
   gameStarted: false,
-  inventoryOpen: inventoryPinned,
   lastTapCol: -1,
   lastTapRow: -1,
   lastTapAt: 0,
@@ -317,83 +298,28 @@ const CROP_TRAITS = {
   cabbage: { name: "Pest Guard", pestGuard: 0.2, tooltip: "20% lower pest chance." },
   pumpkin: { name: "Heavy Yield", sellBonus: 0.18, growthPenalty: 1, tooltip: "+18% value, +1 day grow." },
   strawberry: { name: "Quick Sprout", growthBonus: 1, tooltip: "Matures 1 day faster." },
-  grape: { name: "Retentive Vine", waterRetention: 1, tooltip: "Loses less moisture daily." },
+  grape: { name: "Retentive Vine", waterRetention: 1, tooltip: "Loses moisture every other night." },
   pepper: { name: "Hard Skin", dryBonus: 1, tooltip: "Extra dry resistance." },
   watermelon: { name: "Drought Giant", dryBonus: 2, waterCapacityBonus: 1, tooltip: "+2 dry tolerance." },
 };
 
+// growthRate: growth per watered night. waterGain: extra moisture each time
+// the tile is watered or rained on. drain: moisture lost per night.
 const SOIL_TYPES = {
-  loam: {
-    label: "Loam",
-    tileTint: "rgba(111, 165, 78, 0.12)",
-    growthBonus: 0,
-    moistureDelta: 0,
-    dryBonus: 0,
-    sellBonus: 0,
-  },
-  rich: {
-    label: "Rich",
-    tileTint: "rgba(121, 189, 84, 0.18)",
-    growthBonus: 1,
-    moistureDelta: 0,
-    dryBonus: 0,
-    sellBonus: 0.08,
-  },
-  sandy: {
-    label: "Sandy",
-    tileTint: "rgba(200, 171, 98, 0.17)",
-    growthBonus: 0,
-    moistureDelta: -1,
-    dryBonus: -1,
-    sellBonus: 0,
-  },
-  clay: {
-    label: "Clay",
-    tileTint: "rgba(158, 124, 103, 0.14)",
-    growthBonus: -1,
-    moistureDelta: 1,
-    dryBonus: 1,
-    sellBonus: 0.04,
-  },
+  loam:  { label: "Loam",  tileTint: "rgba(111, 165, 78, 0.12)",  growthRate: 1,    waterGain: 0, drain: 1, dryBonus: 0,  sellBonus: 0 },
+  rich:  { label: "Rich",  tileTint: "rgba(121, 189, 84, 0.18)",  growthRate: 2,    waterGain: 0, drain: 1, dryBonus: 0,  sellBonus: 0.08 },
+  sandy: { label: "Sandy", tileTint: "rgba(200, 171, 98, 0.17)",  growthRate: 1,    waterGain: 0, drain: 2, dryBonus: -1, sellBonus: 0 },
+  clay:  { label: "Clay",  tileTint: "rgba(158, 124, 103, 0.14)", growthRate: 0.75, waterGain: 1, drain: 1, dryBonus: 1,  sellBonus: 0.04 },
 };
 
-const SOIL_ORDER = Object.keys(SOIL_TYPES);
+// Weeds and pests each halve a crop's growth; neither stops it outright.
+const HAZARD_GROWTH_FACTOR = 0.5;
+// The quest streak bonus stops growing after this many days in a row.
+const STREAK_BONUS_DAYS_CAP = 5;
+const STREAK_BONUS_PER_DAY = 0.18;
 
 const QUEST_TYPES = ["harvest", "water", "plant", "earn", "clearWeeds", "clearPests"];
 const MASTERY_THRESHOLDS = [0, 4, 9, 15];
-
-const WALKTHROUGH_STEPS = [
-  {
-    title: "Move Cursor",
-    body: "Move with Arrow keys or WASD to pick your first tile.",
-    flag: "moved",
-  },
-  {
-    title: "Prepare Soil",
-    body: "Use Hoe (1) on a grass tile to prepare it for planting.",
-    flag: "tilled",
-  },
-  {
-    title: "Select Seed",
-    body: "Choose a seed card below (or cycle with Q/E).",
-    flag: "seedSelected",
-  },
-  {
-    title: "Plant Crop",
-    body: "Use Seed tool (2) on tilled soil to plant.",
-    flag: "planted",
-  },
-  {
-    title: "Water Crop",
-    body: "Use Water tool (3) to fill moisture based on seed capacity.",
-    flag: "watered",
-  },
-  {
-    title: "Harvest Crop",
-    body: "When mature, use Harvest (4) to earn coins and recover seeds.",
-    flag: "harvested",
-  },
-];
 
 const LEVEL_NAMES = [
   "Starter Fields",
@@ -449,12 +375,17 @@ function difficultySummary(levelIndex = gameState.levelIndex) {
 }
 
 function soilGuideSummary() {
-  return "Loam=balanced, Rich=fast+value, Sandy=dries fast, Clay=holds water";
+  return "Loam=balanced, Rich=fast+value, Sandy=dries fast, Clay=soaks up extra water but grows slower";
+}
+
+function streakBonus() {
+  return Math.min(gameState.questStreak, STREAK_BONUS_DAYS_CAP) * STREAK_BONUS_PER_DAY;
 }
 
 function streakGuideSummary() {
-  const bonusPct = Math.round(gameState.questStreak * 18);
-  return `Quest streak bonus ${bonusPct}% (18% per completed day)`;
+  const perDay = Math.round(STREAK_BONUS_PER_DAY * 100);
+  const cap = Math.round(STREAK_BONUS_DAYS_CAP * STREAK_BONUS_PER_DAY * 100);
+  return `Quest streak bonus ${Math.round(streakBonus() * 100)}% (${perDay}% per completed day, up to ${cap}%)`;
 }
 
 const gameState = {
@@ -472,7 +403,9 @@ const gameState = {
   gameOver: false,
   won: false,
   levelCleared: false,
-  weatherLabel: "Clear",
+  weatherLabel: "Dry night",
+  rainTonight: false,
+  uprootArmed: null,
   questStreak: 0,
   dailyQuest: null,
   questProgress: null,
@@ -480,27 +413,8 @@ const gameState = {
   seedMasteryXp: {},
   harvestBursts: [],
   tiles: [],
-  particles: [],
-  rainDrops: [],
-  clouds: [],
-  birds: [],
-  terrainDecor: [],
   clock: 0,
   lastFrameTime: 0,
-  walkthrough: {
-    enabled: true,
-    collapsed: false,
-    completed: false,
-    stepIndex: 0,
-    flags: {
-      moved: false,
-      tilled: false,
-      seedSelected: false,
-      planted: false,
-      watered: false,
-      harvested: false,
-    },
-  },
 };
 
 function updateStartScreenInfo() {
@@ -598,10 +512,56 @@ function rollSoilType(levelIndex = gameState.levelIndex) {
   return "loam";
 }
 
+/** What a ready crop on this tile sells for, after soil and pest effects. */
+function harvestValue(tile) {
+  const crop = getCropRuntime(tile.cropType);
+  const soil = SOIL_TYPES[tile.soilType] ?? SOIL_TYPES.loam;
+  const pestPenalty = Math.min(0.42, tile.pestDamage * 0.06);
+  const quality = Math.max(0.52, 1 + soil.sellBonus - pestPenalty);
+  return { coins: Math.max(1, Math.round(crop.sellPrice * quality)), pestPenalty };
+}
+
+/** Counts of what is on the field right now, for sizing the daily quest. */
+function surveyField() {
+  const field = { ready: 0, weeds: 0, pests: 0, thirst: 0, readyValues: [] };
+  for (const tile of gameState.tiles.flat()) {
+    if (tile.stage === STAGE.READY && tile.cropType) {
+      field.ready += 1;
+      field.readyValues.push(harvestValue(tile).coins);
+    }
+    if (!isGrowingTile(tile) || !tile.cropType) continue;
+    if (tile.weeds) field.weeds += 1;
+    if (tile.pests) field.pests += 1;
+    field.thirst += Math.max(0, getCropRuntime(tile.cropType).waterCapacity - tile.moisture);
+  }
+  return field;
+}
+
+/**
+ * Pick a quest the player can finish today: only types the field allows
+ * (nothing to harvest means no harvest quest), with the target capped by the
+ * day's actions and water and by what is actually on the field.
+ */
 function buildDailyQuest(levelIndex = gameState.levelIndex, day = gameState.day) {
-  const questType = QUEST_TYPES[Math.floor(Math.random() * QUEST_TYPES.length)];
+  const level = LEVELS[levelIndex];
+  const field = surveyField();
+  const seedsOwned = CROP_ORDER.reduce((sum, cropType) => sum + (gameState.seedInventory[cropType] ?? 0), 0);
+  const bestSales = field.readyValues.sort((a, b) => b - a).slice(0, level.actionsPerDay);
+
+  const limits = {
+    // Planting usually needs a hoe action first, so two actions per seed.
+    plant: Math.max(1, Math.min(Math.floor(level.actionsPerDay / 2), seedsOwned)),
+    water: Math.min(level.maxWaterPerDay, level.actionsPerDay, field.thirst),
+    harvest: Math.min(field.ready, level.actionsPerDay),
+    earn: bestSales.reduce((sum, coins) => sum + coins, 0),
+    clearWeeds: Math.min(field.weeds, level.actionsPerDay),
+    clearPests: Math.min(field.pests, level.maxWaterPerDay, level.actionsPerDay),
+  };
+  const possible = QUEST_TYPES.filter((type) => limits[type] > 0);
+  const questType = possible[Math.floor(Math.random() * possible.length)];
+
   const rank = levelIndex + Math.max(0, day - 1) * 0.15;
-  const targetByType = {
+  const wanted = {
     harvest: 2 + Math.floor(rank * 0.55),
     water: 4 + Math.floor(rank * 0.9),
     plant: 3 + Math.floor(rank * 0.75),
@@ -615,7 +575,7 @@ function buildDailyQuest(levelIndex = gameState.levelIndex, day = gameState.day)
 
   return {
     type: questType,
-    target: targetByType[questType],
+    target: Math.min(wanted[questType], limits[questType]),
     rewardCoins,
     rewardSeedType,
     rewardSeeds,
@@ -660,7 +620,7 @@ function awardDailyQuestIfComplete() {
   refreshQuestProgressDisplay();
 
   if (gameState.dailyQuest.completed) {
-    const streakMultiplier = 1 + gameState.questStreak * 0.18;
+    const streakMultiplier = 1 + streakBonus();
     const coinReward = Math.round(gameState.dailyQuest.rewardCoins * streakMultiplier);
     gameState.coins += coinReward;
     gameState.seedInventory[gameState.dailyQuest.rewardSeedType] += gameState.dailyQuest.rewardSeeds;
@@ -685,29 +645,6 @@ function isGameplayActive() {
 function syncPhaseLayout() {
   if (!gamePanelEl) return;
   gamePanelEl.classList.toggle("pre-game-phase", appState.phase !== APP_PHASE.GAME);
-}
-
-function setInventoryOpen(open, silent = false) {
-  appState.inventoryOpen = inventoryPinned ? true : Boolean(open);
-
-  if (inventoryPanelEl) {
-    inventoryPanelEl.classList.toggle("hidden", !appState.inventoryOpen);
-  }
-  if (canvasStackEl && !inventoryPinned) {
-    canvasStackEl.classList.toggle("inventory-open", appState.inventoryOpen);
-  }
-
-  if (inventoryToggleBtnEl) {
-    inventoryToggleBtnEl.textContent = appState.inventoryOpen ? "Hide Inventory" : "Inventory";
-    inventoryToggleBtnEl.setAttribute("aria-expanded", appState.inventoryOpen ? "true" : "false");
-  }
-  if (isGameplayActive()) {
-    resizeGameCanvasToContainer();
-  }
-
-  if (!silent && isGameplayActive() && !inventoryPinned) {
-    setStatus(appState.inventoryOpen ? "Inventory open. Select a seed card." : "Inventory closed.");
-  }
 }
 
 function showCanvasForPhase(phase) {
@@ -767,7 +704,6 @@ function beginIntroPhase() {
   appState.introStartedAt = -1;   // will be captured on the first render frame
   appState.introCaptionIndex = -1;
   syncPhaseLayout();
-  setInventoryOpen(false, true);
   showOverlay(introOverlayEl);
   showCanvasForPhase(APP_PHASE.INTRO);
 }
@@ -776,7 +712,6 @@ function beginIntroPhase() {
 function showWelcomePhase() {
   appState.phase = APP_PHASE.WELCOME;
   syncPhaseLayout();
-  setInventoryOpen(false, true);
   showOverlay(welcomeOverlayEl);          // show welcome card only
   showCanvasForPhase(APP_PHASE.WELCOME);  // 3D scene stays visible as bg
 }
@@ -785,7 +720,6 @@ function showWelcomePhase() {
 function showRulesPhase() {
   appState.phase = APP_PHASE.RULES;
   syncPhaseLayout();
-  setInventoryOpen(false, true);
   showOverlay(rulesOverlayEl);           // show rules card only
   updateStartScreenInfo();
   showCanvasForPhase(APP_PHASE.RULES);   // 3D scene stays visible as bg
@@ -799,7 +733,6 @@ function startGameplayPhase() {
   if (appState.gameStarted) {
     appState.phase = APP_PHASE.GAME;
     syncPhaseLayout();
-    setInventoryOpen(false, true);
     resizeGameCanvasToContainer();
     canvas.focus();
     return;
@@ -808,7 +741,6 @@ function startGameplayPhase() {
   appState.gameStarted = true;
   appState.phase = APP_PHASE.GAME;
   syncPhaseLayout();
-  setInventoryOpen(false, true);
   resizeGameCanvasToContainer();
   startLevel(0);
   canvas.focus();
@@ -825,10 +757,6 @@ function setupIntroFlowControls() {
 
 function currentLevel() {
   return LEVELS[gameState.levelIndex];
-}
-
-function currentSeedConfig() {
-  return getCropRuntime(gameState.selectedSeedType);
 }
 
 function createSeedInventory(seedCounts) {
@@ -855,12 +783,11 @@ function createTile() {
     cropType: null,
     growthProgress: 0,
     moisture: 0,
-    watered: false,
+    nightsGrown: 0,
     dryDays: 0,
     weeds: false,
     pests: false,
     pestDamage: 0,
-    flash: 0,
   };
 }
 
@@ -868,27 +795,6 @@ function initTiles() {
   gameState.tiles = Array.from({ length: ROWS }, () =>
     Array.from({ length: COLS }, () => createTile())
   );
-}
-
-function createRainDrop() {
-  return {
-    x: Math.random() * canvas.width,
-    y: Math.random() * canvas.height,
-    speed: 6 + Math.random() * 7,
-    length: 10 + Math.random() * 11,
-  };
-}
-
-function initRain() {
-  gameState.rainDrops = Array.from({ length: 74 }, () => createRainDrop());
-}
-
-function preloadPremiumAssets() {
-  for (const [key, src] of Object.entries(PREMIUM_ASSET_FILES)) {
-    const image = new Image();
-    image.src = src;
-    premiumAssets[key] = image;
-  }
 }
 
 function preloadCropSprites() {
@@ -939,60 +845,6 @@ function renderSeedCards() {
   });
 }
 
-function createCloud(index) {
-  return {
-    x: Math.random() * (canvas.width + 200) - 100,
-    y: 44 + Math.random() * 140,
-    w: 86 + Math.random() * 72,
-    h: 24 + Math.random() * 18,
-    speed: 0.08 + Math.random() * 0.14 + index * 0.004,
-    alpha: 0.24 + Math.random() * 0.3,
-  };
-}
-
-function createBird() {
-  return {
-    x: Math.random() * canvas.width,
-    y: 54 + Math.random() * 120,
-    wing: Math.random() * Math.PI * 2,
-    speed: 0.26 + Math.random() * 0.2,
-    scale: 0.6 + Math.random() * 0.5,
-  };
-}
-
-function initEnvironmentDecor() {
-  gameState.clouds = Array.from({ length: 9 }, (_, index) => createCloud(index));
-  gameState.birds = Array.from({ length: 6 }, () => createBird());
-  gameState.terrainDecor = Array.from({ length: 44 }, () => ({
-    x: FIELD_X - 10 + Math.random() * (COLS * TILE + 320),
-    y: FIELD_Y - 18 + Math.random() * (ROWS * TILE + 62),
-    size: 1 + Math.random() * 3,
-    hue: 88 + Math.random() * 42,
-    alpha: 0.1 + Math.random() * 0.2,
-  }));
-}
-
-function updateEnvironmentActors(dt) {
-  const step = dt / 16;
-
-  for (const cloud of gameState.clouds) {
-    cloud.x += cloud.speed * step;
-    if (cloud.x > canvas.width + 140) {
-      cloud.x = -cloud.w - 120;
-      cloud.y = 44 + Math.random() * 140;
-    }
-  }
-
-  for (const bird of gameState.birds) {
-    bird.x += bird.speed * step;
-    bird.wing += 0.12 * step;
-    if (bird.x > canvas.width + 60) {
-      bird.x = -40;
-      bird.y = 58 + Math.random() * 130;
-    }
-  }
-}
-
 function showNudge(message, duration = 2800) {
   if (!nudgeBannerEl) return;
 
@@ -1006,126 +858,6 @@ function showNudge(message, duration = 2800) {
   nudgeTimer = setTimeout(() => {
     nudgeBannerEl.classList.add("hidden");
   }, duration);
-}
-
-function currentWalkStep() {
-  return WALKTHROUGH_STEPS[gameState.walkthrough.stepIndex] ?? null;
-}
-
-function refreshWalkthroughPanel() {
-  if (!walkthroughPanelEl || !walkthroughTextEl || !walkthroughStepMetaEl) return;
-
-  if (gameState.walkthrough.collapsed) {
-    walkthroughPanelEl.classList.add("is-collapsed");
-  } else {
-    walkthroughPanelEl.classList.remove("is-collapsed");
-  }
-
-  if (!gameState.walkthrough.enabled) {
-    walkthroughStepMetaEl.textContent = "Hidden";
-    walkthroughTextEl.textContent = "Walkthrough hidden. Press Replay to show tips again.";
-    return;
-  }
-
-  if (gameState.walkthrough.completed) {
-    walkthroughStepMetaEl.textContent = "Complete";
-    walkthroughTextEl.textContent = "Walkthrough complete. Replay anytime for guided hints.";
-    return;
-  }
-
-  const step = currentWalkStep();
-  if (!step) return;
-
-  walkthroughStepMetaEl.textContent = `Step ${gameState.walkthrough.stepIndex + 1}/${WALKTHROUGH_STEPS.length}`;
-  walkthroughTextEl.textContent = step.body;
-}
-
-function setWalkFlag(flag) {
-  if (!gameState.walkthrough.enabled || gameState.walkthrough.completed) return;
-  if (gameState.walkthrough.flags[flag]) return;
-
-  gameState.walkthrough.flags[flag] = true;
-  tryAdvanceWalkthrough();
-}
-
-function tryAdvanceWalkthrough() {
-  if (!gameState.walkthrough.enabled || gameState.walkthrough.completed) return;
-
-  while (gameState.walkthrough.stepIndex < WALKTHROUGH_STEPS.length) {
-    const step = WALKTHROUGH_STEPS[gameState.walkthrough.stepIndex];
-    if (!gameState.walkthrough.flags[step.flag]) break;
-
-    gameState.walkthrough.stepIndex += 1;
-    if (gameState.walkthrough.stepIndex < WALKTHROUGH_STEPS.length) {
-      const nextStep = WALKTHROUGH_STEPS[gameState.walkthrough.stepIndex];
-      showNudge(`Walkthrough: ${step.title} done. Next: ${nextStep.title}.`, 2500);
-    }
-  }
-
-  if (gameState.walkthrough.stepIndex >= WALKTHROUGH_STEPS.length) {
-    gameState.walkthrough.completed = true;
-    gameState.walkthrough.collapsed = true;
-    showNudge("Walkthrough completed. Great start.", 3000);
-  }
-
-  refreshWalkthroughPanel();
-}
-
-function resetWalkthrough() {
-  gameState.walkthrough.enabled = true;
-  gameState.walkthrough.collapsed = false;
-  gameState.walkthrough.completed = false;
-  gameState.walkthrough.stepIndex = 0;
-  gameState.walkthrough.flags = {
-    moved: false,
-    tilled: false,
-    seedSelected: false,
-    planted: false,
-    watered: false,
-    harvested: false,
-  };
-  refreshWalkthroughPanel();
-}
-
-function setupWalkthroughControls() {
-  if (walkthroughNextEl) {
-    walkthroughNextEl.addEventListener("click", () => {
-      if (!gameState.walkthrough.enabled) {
-        showNudge("Walkthrough is hidden. Press Replay to show it.");
-        return;
-      }
-      if (gameState.walkthrough.completed) {
-        showNudge("Walkthrough already complete.");
-        return;
-      }
-
-      const step = currentWalkStep();
-      if (!step) return;
-
-      if (!gameState.walkthrough.flags[step.flag]) {
-        showNudge(`Complete this step first: ${step.title}.`);
-        return;
-      }
-
-      tryAdvanceWalkthrough();
-    });
-  }
-
-  if (walkthroughSkipEl) {
-    walkthroughSkipEl.addEventListener("click", () => {
-      gameState.walkthrough.enabled = false;
-      gameState.walkthrough.collapsed = true;
-      refreshWalkthroughPanel();
-      showNudge("Walkthrough hidden. Press Replay whenever you need it.");
-    });
-  }
-
-  if (walkthroughReplayEl) {
-    walkthroughReplayEl.addEventListener("click", () => {
-      resetWalkthrough();
-      showNudge("Walkthrough restarted.");
-    });
-  }
 }
 
 function showTooltip(text, x, y) {
@@ -1187,7 +919,6 @@ function setupSeedButtons() {
       const seedType = button.dataset.seedType;
       if (!seedType) return;
       selectSeed(seedType);
-      setInventoryOpen(false, true);
       canvas.focus();
     });
   });
@@ -1206,10 +937,6 @@ function currentTool() {
 
 function tileAtCursor() {
   return gameState.tiles[gameState.cursorRow][gameState.cursorCol];
-}
-
-function sumAllSeeds() {
-  return CROP_ORDER.reduce((sum, cropType) => sum + (gameState.seedInventory[cropType] ?? 0), 0);
 }
 
 function isGrowingTile(tile) {
@@ -1277,8 +1004,6 @@ function selectSeed(seedType, silent = false) {
       playSfx("tap");
     }
   }
-
-  setWalkFlag("seedSelected");
   syncHud();
 }
 
@@ -1295,7 +1020,7 @@ function syncHud() {
   const seedPackCost = Math.ceil(seed.buyCost * level.seedCostMultiplier);
 
   if (statLevelEl) statLevelEl.textContent = `Level ${gameState.levelIndex + 1}`;
-  if (statDayEl) statDayEl.textContent = `Day ${gameState.day}/${level.seasonDays}`;
+  if (statDayEl) statDayEl.textContent = `Day ${Math.min(gameState.day, level.seasonDays)}/${level.seasonDays}`;
   if (statCoinsEl) statCoinsEl.textContent = `${gameState.coins}/${level.goalCoins}`;
   if (statSeedsEl) statSeedsEl.textContent = `${seed.shortLabel}: ${selectedSeedCount}`;
   if (statWaterEl) statWaterEl.textContent = `${gameState.water}/${level.maxWaterPerDay}`;
@@ -1305,7 +1030,7 @@ function syncHud() {
 
   if (weatherTextEl) weatherTextEl.textContent = gameState.weatherLabel;
   if (weatherSunEl && weatherRainEl) {
-    const rain = gameState.weatherLabel === "Rain";
+    const rain = gameState.rainTonight;
     weatherSunEl.classList.toggle("hidden", rain);
     weatherRainEl.classList.toggle("hidden", !rain);
   }
@@ -1327,15 +1052,10 @@ function syncHud() {
     const count = gameState.seedInventory[seedType] ?? 0;
     const active = seedType === gameState.selectedSeedType;
     const runtime = getCropRuntime(seedType);
-    const statsEl = button.querySelector(".seed-card-stats");
-
     button.classList.toggle("active", active);
     button.classList.toggle("empty", count <= 0);
     button.setAttribute("aria-pressed", active ? "true" : "false");
     button.dataset.tooltip = `${runtime.label} (${runtime.traitName}): grow ${runtime.growthDays}d, cap ${runtime.waterCapacity}, sell ${runtime.sellPrice}.`;
-    if (statsEl) {
-      statsEl.textContent = `Grow ${runtime.growthDays}d • Cap ${runtime.waterCapacity} • Sell ${runtime.sellPrice} • M${runtime.masteryLevel}`;
-    }
   });
 
   for (const seedType of CROP_ORDER) {
@@ -1355,20 +1075,13 @@ function syncHud() {
   if (endDayBtnEl) {
     endDayBtnEl.disabled = !canInteractWithFarm();
   }
-  if (inventoryToggleBtnEl) {
-    inventoryToggleBtnEl.disabled = !isGameplayActive();
-    inventoryToggleBtnEl.classList.toggle("active", appState.inventoryOpen);
-  }
   if (nextLevelBtnEl) {
     nextLevelBtnEl.classList.toggle("hidden", !gameState.levelCleared);
   }
   if (restartBtnEl) {
-    restartBtnEl.classList.toggle("hidden", !(gameState.gameOver || gameState.levelCleared));
+    restartBtnEl.classList.toggle("hidden", !gameState.gameOver);
+    restartBtnEl.textContent = gameState.won ? "Play Again" : "Retry Level";
   }
-}
-
-function markTileActivity(tile) {
-  tile.flash = 0;
 }
 
 function isoOrigin() {
@@ -1438,24 +1151,6 @@ function drawDiamondPath(cx, cy, halfWidth = ISO_HALF_W, halfHeight = ISO_HALF_H
   ctx.closePath();
 }
 
-function tileCenter(col, row) {
-  return {
-    ...gridToIso(col, row),
-  };
-}
-
-function spawnParticles(col, row, colors, count) {
-  return;
-}
-
-function updateParticles(dt) {
-  return;
-}
-
-function drawParticles() {
-  return;
-}
-
 let audioCtx = null;
 
 function playSfx(type = "tap") {
@@ -1492,7 +1187,7 @@ function playSfx(type = "tap") {
 }
 
 function spawnHarvestBurst(col, row) {
-  const center = tileCenter(col, row);
+  const center = gridToIso(col, row);
   gameState.harvestBursts.push({
     x: center.x,
     y: center.y,
@@ -1533,7 +1228,7 @@ function resetTileToTilled(tile) {
   tile.cropType = null;
   tile.growthProgress = 0;
   tile.moisture = 0;
-  tile.watered = false;
+  tile.nightsGrown = 0;
   tile.dryDays = 0;
   tile.weeds = false;
   tile.pests = false;
@@ -1560,7 +1255,7 @@ function checkCoinObjectiveReached() {
 
   gameState.gameOver = true;
   gameState.won = true;
-  setStatus("All levels cleared. You mastered the farm simulation! Press R to restart.");
+  setStatus("All levels cleared. You mastered the farm simulation! Press R to play again.");
   return true;
 }
 
@@ -1599,57 +1294,46 @@ function trySpawnTileHazards(tile) {
   }
 }
 
-function simulateCropDay(tile, rainToday) {
+function simulateCropDay(tile, rainedOvernight) {
   if (!isGrowingTile(tile) || !tile.cropType) return;
 
   const crop = getCropRuntime(tile.cropType);
   const soil = SOIL_TYPES[tile.soilType] ?? SOIL_TYPES.loam;
-  const previousStage = tile.stage;
 
-  if (rainToday) {
-    tile.moisture = Math.min(crop.waterCapacity, tile.moisture + Math.max(1, 1 + soil.moistureDelta));
-  }
-
-  if (tile.weeds) {
-    tile.moisture = Math.max(0, tile.moisture - 1);
+  if (rainedOvernight) {
+    tile.moisture = Math.min(crop.waterCapacity, tile.moisture + 1 + soil.waterGain);
   }
 
   if (tile.moisture > 0) {
-    const moistureDrain = Math.max(0, 1 - soil.moistureDelta - crop.waterRetention);
-    tile.moisture = Math.max(0, tile.moisture - moistureDrain);
-
-    let growthGain = Math.max(0, 1 + soil.growthBonus);
-    if (tile.weeds) growthGain = Math.max(0, growthGain - 1);
+    let growth = soil.growthRate;
+    if (tile.weeds) growth *= HAZARD_GROWTH_FACTOR;
     if (tile.pests) {
-      growthGain = Math.max(0, growthGain - 1);
+      growth *= HAZARD_GROWTH_FACTOR;
       tile.pestDamage += 1;
     }
-    tile.growthProgress += growthGain;
+    tile.growthProgress += growth;
     tile.dryDays = 0;
+    tile.nightsGrown += 1;
 
-    if (tile.growthProgress >= crop.growthDays) {
-      tile.stage = STAGE.READY;
-    } else {
-      tile.stage = STAGE.SPROUT;
-    }
+    // Water-retaining crops only lose moisture every other night; weeds drink
+    // an extra point every night.
+    const retained = crop.waterRetention > 0 && tile.nightsGrown % (crop.waterRetention + 1) !== 0;
+    const drain = (retained ? 0 : soil.drain) + (tile.weeds ? 1 : 0);
+    tile.moisture = Math.max(0, tile.moisture - drain);
+
+    tile.stage = tile.growthProgress >= crop.growthDays ? STAGE.READY : STAGE.SPROUT;
   } else {
     tile.dryDays += 1;
-    if (tile.dryDays > allowedDryDays(tile.cropType) + (soil.dryBonus ?? 0)) {
+    if (tile.dryDays > allowedDryDays(tile.cropType) + soil.dryBonus) {
+      resetTileToTilled(tile);
       tile.stage = STAGE.WITHERED;
-      tile.cropType = null;
-      tile.growthProgress = 0;
-      tile.moisture = 0;
-      tile.dryDays = 0;
-      tile.weeds = false;
-      tile.pests = false;
-      tile.pestDamage = 0;
     }
   }
+}
 
-  tile.watered = false;
-  if (tile.stage !== previousStage) {
-    markTileActivity(tile);
-  }
+function rollForecast() {
+  gameState.rainTonight = Math.random() < currentLevel().rainChance;
+  gameState.weatherLabel = gameState.rainTonight ? "Rain tonight" : "Dry night";
 }
 
 function advanceDay() {
@@ -1661,8 +1345,9 @@ function advanceDay() {
   gameState.actionsLeft = level.actionsPerDay;
   gameState.water = level.maxWaterPerDay;
 
-  const rainToday = Math.random() < level.rainChance;
-  gameState.weatherLabel = rainToday ? "Rain" : "Clear";
+  // The rain that was forecast for tonight falls now, before the crops grow.
+  const rainedOvernight = gameState.rainTonight;
+  gameState.uprootArmed = null;
   let weedSpawns = 0;
   let pestSpawns = 0;
 
@@ -1671,7 +1356,7 @@ function advanceDay() {
       const tile = gameState.tiles[row][col];
       const weedsBefore = tile.weeds;
       const pestsBefore = tile.pests;
-      simulateCropDay(tile, rainToday);
+      simulateCropDay(tile, rainedOvernight);
       trySpawnTileHazards(tile);
       if (!weedsBefore && tile.weeds) weedSpawns += 1;
       if (!pestsBefore && tile.pests) pestSpawns += 1;
@@ -1686,17 +1371,19 @@ function advanceDay() {
     gameState.gameOver = true;
     gameState.won = false;
     setStatus(
-      `Level ${gameState.levelIndex + 1} failed. Target ${level.goalCoins} coins not reached. Press R.`
+      `Level ${gameState.levelIndex + 1} failed. Target ${level.goalCoins} coins not reached. Press R to retry this level.`
     );
     return;
   }
 
+  rollForecast();
   assignDailyQuest();
   const hazardInfo =
     weedSpawns + pestSpawns > 0
       ? ` New hazards: ${weedSpawns} weeds, ${pestSpawns} pests.`
       : " Farm looks stable.";
-  setStatus(`Day ${gameState.day} started (${level.name}). Weather: ${gameState.weatherLabel}.${hazardInfo}`);
+  const overnight = rainedOvernight ? " It rained overnight." : "";
+  setStatus(`Day ${gameState.day} started (${level.name}).${overnight} Forecast: ${gameState.weatherLabel.toLowerCase()}.${hazardInfo}`);
   showNudge(
     `Quest: ${questDescription()} | Difficulty: ${difficultySummary()} | ${streakGuideSummary()}`,
     3600
@@ -1706,7 +1393,6 @@ function advanceDay() {
 function useHoe(tile, col, row) {
   if (isGrowingTile(tile) && tile.weeds) {
     tile.weeds = false;
-    markTileActivity(tile);
     addQuestProgress("clearWeeds", 1);
     setStatus("Weeds cleared with Hoe.");
     playSfx("success");
@@ -1722,16 +1408,33 @@ function useHoe(tile, col, row) {
 
   if (tile.stage === STAGE.GRASS || tile.stage === STAGE.WITHERED) {
     resetTileToTilled(tile);
-    markTileActivity(tile);
-    spawnParticles(col, row, ["#8f5a2a", "#b57a45", "#9a622f"], 9);
     setStatus("Soil prepared.");
-    setWalkFlag("tilled");
     playSfx("tap");
     spendAction();
     return;
   }
 
-  setStatus("Hoe works on grass or withered crop tiles.");
+  if (isGrowingTile(tile) && tile.cropType) {
+    // Pulling up a crop takes a second press on the same tile, so a stray
+    // press while clearing weeds can't destroy it.
+    const crop = getCropRuntime(tile.cropType);
+    const armed = gameState.uprootArmed;
+    if (armed && armed.col === col && armed.row === row) {
+      gameState.seedInventory[tile.cropType] += 1;
+      resetTileToTilled(tile);
+      gameState.uprootArmed = null;
+      setStatus(`${crop.label} pulled up. Seed returned to your bag.`);
+      playSfx("tap");
+      spendAction();
+      return;
+    }
+    gameState.uprootArmed = { col, row };
+    setStatus(`Use Hoe again to pull up this ${crop.label} (you keep the seed).`);
+    playSfx("tap");
+    return;
+  }
+
+  setStatus("Hoe works on grass, withered tiles and growing crops.");
   playSfx("fail");
 }
 
@@ -1751,21 +1454,17 @@ function useSeed(tile, col, row) {
     tile.cropType = seedType;
     tile.growthProgress = 0;
     tile.moisture = 0;
-    tile.watered = false;
+    tile.nightsGrown = 0;
     tile.dryDays = 0;
     tile.weeds = false;
     tile.pests = false;
     tile.pestDamage = 0;
     gameState.seedInventory[seedType] -= 1;
-
-    markTileActivity(tile);
-    spawnParticles(col, row, [seed.colors.seed, seed.colors.sprout, "#7b5e34"], 10);
     setStatus(
       `${seed.label} planted (${seed.traitName}). Cap ${seed.waterCapacity}, growth ${seed.growthDays} days.`
     );
     addQuestProgress("plant", 1);
     playSfx("success");
-    setWalkFlag("planted");
     spendAction();
     return;
   }
@@ -1800,12 +1499,9 @@ function useWater(tile, col, row) {
     return;
   }
 
-  tile.moisture = Math.min(crop.waterCapacity, tile.moisture + crop.waterFill);
-  tile.watered = true;
+  const soil = SOIL_TYPES[tile.soilType] ?? SOIL_TYPES.loam;
+  tile.moisture = Math.min(crop.waterCapacity, tile.moisture + crop.waterFill + soil.waterGain);
   gameState.water -= 1;
-
-  markTileActivity(tile);
-  spawnParticles(col, row, ["#5ba8f0", "#8fc4ff", "#3a90df"], 12);
   setStatus(
     treatedPests
       ? `${crop.label} treated for pests and watered (${tile.moisture}/${crop.waterCapacity}).`
@@ -1813,7 +1509,6 @@ function useWater(tile, col, row) {
   );
   addQuestProgress("water", 1);
   playSfx("tap");
-  setWalkFlag("watered");
   spendAction();
 }
 
@@ -1826,9 +1521,7 @@ function useHarvest(tile, col, row) {
   const cropType = tile.cropType;
   const crop = getCropRuntime(cropType);
   const soil = SOIL_TYPES[tile.soilType] ?? SOIL_TYPES.loam;
-  const pestPenalty = Math.min(0.42, tile.pestDamage * 0.06);
-  const qualityMultiplier = Math.max(0.52, 1 + (soil.sellBonus ?? 0) - pestPenalty);
-  const earnedCoins = Math.max(1, Math.round(crop.sellPrice * qualityMultiplier));
+  const { coins: earnedCoins, pestPenalty } = harvestValue(tile);
 
   gameState.coins += earnedCoins;
   gameState.seedInventory[cropType] += 1;
@@ -1837,9 +1530,6 @@ function useHarvest(tile, col, row) {
   const nextLevel = masteryLevelFromXp(gameState.seedMasteryXp[cropType]);
   gameState.seedMastery[cropType] = nextLevel;
   resetTileToTilled(tile);
-
-  markTileActivity(tile);
-  spawnParticles(col, row, [crop.colors.produce, crop.colors.accent, "#e6a53f"], 18);
   spawnHarvestBurst(col, row);
   addQuestProgress("harvest", 1);
   addQuestProgress("earn", earnedCoins);
@@ -1852,7 +1542,6 @@ function useHarvest(tile, col, row) {
       pestPenalty > 0 ? "with pest penalty" : "quality harvest"
     }).`
   );
-  setWalkFlag("harvested");
   spendAction();
 }
 
@@ -1863,7 +1552,7 @@ function useCurrentTool() {
   }
 
   if (gameState.gameOver) {
-    setStatus("Run ended. Press R to restart from level 1.");
+    setStatus(gameState.won ? "Campaign complete. Press R to play again." : "Season over. Press R to retry this level.");
     return;
   }
 
@@ -1871,6 +1560,8 @@ function useCurrentTool() {
   const col = gameState.cursorCol;
   const row = gameState.cursorRow;
   const tool = currentTool();
+  const armed = gameState.uprootArmed;
+  if (armed && (tool !== "hoe" || armed.col !== col || armed.row !== row)) gameState.uprootArmed = null;
 
   if (tool === "hoe") useHoe(tile, col, row);
   if (tool === "seed") useSeed(tile, col, row);
@@ -1900,7 +1591,6 @@ function buySeeds() {
 
   gameState.coins -= packCost;
   gameState.seedInventory[seedType] += packAmount;
-  spawnParticles(gameState.cursorCol, gameState.cursorRow, ["#f7c75c", "#ddad3b"], 10);
   setStatus(`Bought ${packAmount} ${seed.label} seeds for ${packCost} coins.`);
   showNudge(`${seed.label} seed pack purchased.`);
   playSfx("success");
@@ -1917,14 +1607,8 @@ function endDayEarly() {
 }
 
 function moveCursor(dx, dy) {
-  const beforeCol = gameState.cursorCol;
-  const beforeRow = gameState.cursorRow;
   gameState.cursorCol = Math.max(0, Math.min(COLS - 1, gameState.cursorCol + dx));
   gameState.cursorRow = Math.max(0, Math.min(ROWS - 1, gameState.cursorRow + dy));
-
-  if (beforeCol !== gameState.cursorCol || beforeRow !== gameState.cursorRow) {
-    setWalkFlag("moved");
-  }
 }
 
 function startLevel(levelIndex) {
@@ -1940,11 +1624,10 @@ function startLevel(levelIndex) {
   gameState.actionsLeft = level.actionsPerDay;
   gameState.coins = level.startCoins;
   gameState.water = level.maxWaterPerDay;
-  gameState.weatherLabel = "Clear";
+  gameState.uprootArmed = null;
   gameState.levelCleared = false;
   gameState.gameOver = false;
   gameState.won = false;
-  gameState.particles = [];
   gameState.harvestBursts = [];
   gameState.lastFrameTime = 0;
 
@@ -1959,16 +1642,9 @@ function startLevel(levelIndex) {
   if (!gameState.seedMasteryXp || Object.keys(gameState.seedMasteryXp).length === 0) {
     gameState.seedMasteryXp = createSeedNumberMap();
   }
-  gameState.questProgress = createQuestProgress();
-  assignDailyQuest();
-
   initTiles();
-
-  if (levelIndex === 0 && !gameState.walkthrough.completed) {
-    resetWalkthrough();
-  } else {
-    refreshWalkthroughPanel();
-  }
+  rollForecast();
+  assignDailyQuest();
 
   setStatus(
     `Level ${levelIndex + 1}: ${level.name}. Reach ${level.goalCoins} coins in ${level.seasonDays} days.`
@@ -1981,8 +1657,15 @@ function startLevel(levelIndex) {
   syncHud();
 }
 
+/** After a failed season, retry that level; after winning, start a new run. */
 function restartGame() {
-  startLevel(0);
+  if (!gameState.gameOver) return;
+  if (gameState.won) {
+    startLevel(0);
+    return;
+  }
+  gameState.questStreak = 0;
+  startLevel(gameState.levelIndex);
 }
 
 function startNextLevel() {
@@ -1996,9 +1679,6 @@ function handlePointer(event) {
   if (!isGameplayActive()) return;
 
   event.preventDefault();
-  if (!inventoryPinned && appState.inventoryOpen) {
-    setInventoryOpen(false, true);
-  }
   const rect = canvas.getBoundingClientRect();
   const x = ((event.clientX - rect.left) / rect.width) * canvas.width;
   const y = ((event.clientY - rect.top) / rect.height) * canvas.height;
@@ -2062,14 +1742,6 @@ function setupActionButtons() {
     });
   }
 
-  if (inventoryToggleBtnEl) {
-    inventoryToggleBtnEl.addEventListener("click", () => {
-      if (!isGameplayActive()) return;
-      setInventoryOpen(!appState.inventoryOpen);
-      canvas.focus();
-    });
-  }
-
   if (nextLevelBtnEl) {
     nextLevelBtnEl.addEventListener("click", () => {
       if (!isGameplayActive()) return;
@@ -2122,7 +1794,6 @@ function setupInput() {
 
     if (key === "q") cycleSeed(-1);
     if (key === "e") cycleSeed(1);
-    if (key === "i") setInventoryOpen(!appState.inventoryOpen);
 
     if (key === " " || key === "enter") {
       useCurrentTool();
@@ -2130,14 +1801,10 @@ function setupInput() {
 
     if (key === "b") buySeeds();
     if (key === "n" && gameState.levelCleared) startNextLevel();
-    if (key === "r" && (gameState.gameOver || gameState.levelCleared)) restartGame();
+    if (key === "r") restartGame();
   });
 
   canvas.addEventListener("pointerdown", handlePointer);
-}
-
-function updateTileAnimations(dt) {
-  return;
 }
 
 function drawSeedMoistureBar(tile, x, y) {
@@ -2334,12 +2001,6 @@ function drawTile(col, row, tile) {
 
   drawSeedMoistureBar(tile, x, y);
 
-  if (tile.flash > 0) {
-    ctx.fillStyle = `rgba(255, 255, 255, ${0.45 * tile.flash})`;
-    drawDiamondPath(x, y);
-    ctx.fill();
-  }
-
   ctx.strokeStyle = "rgba(0, 0, 0, 0.15)";
   drawDiamondPath(x, y);
   ctx.stroke();
@@ -2367,6 +2028,7 @@ function buildCursorHint() {
   if (tool === "hoe") {
     if (isGrowingTile(tile) && tile.weeds) hint = "Hoe clears weeds on this crop";
     else if (tile.stage === STAGE.GRASS || tile.stage === STAGE.WITHERED) hint = "Hoe to prepare soil";
+    else if (isGrowingTile(tile)) hint = "Hoe twice to pull up this crop";
     else hint = "Hoe works on grass/withered tiles";
   }
 
@@ -2402,7 +2064,7 @@ function drawCursorHint() {
   const hint = buildCursorHint();
   if (!hint) return;
 
-  const center = tileCenter(gameState.cursorCol, gameState.cursorRow);
+  const center = gridToIso(gameState.cursorCol, gameState.cursorRow);
   ctx.font = "12px Trebuchet MS";
   const x = center.x + ISO_HALF_W + 8;
   const y = center.y - ISO_HALF_H - 18;
@@ -2419,7 +2081,7 @@ function drawCursorHint() {
 }
 
 function drawCursor() {
-  const center = tileCenter(gameState.cursorCol, gameState.cursorRow);
+  const center = gridToIso(gameState.cursorCol, gameState.cursorRow);
   const pulse = 0.58 + Math.sin(gameState.clock * 0.01) * 0.2;
 
   ctx.lineWidth = 2.8;
@@ -2433,301 +2095,6 @@ function drawCursor() {
   ctx.stroke();
 }
 
-function drawTopBar() {
-  const level = currentLevel();
-  const selectedSeed = currentSeedConfig();
-  const seedCount = gameState.seedInventory[gameState.selectedSeedType] ?? 0;
-  const questText = questDescription();
-  const compactQuest = questText.length > 58 ? `${questText.slice(0, 55)}...` : questText;
-
-  ctx.fillStyle = "rgba(255, 255, 255, 0.86)";
-  ctx.fillRect(20, 12, canvas.width - 40, 78);
-  ctx.strokeStyle = "rgba(21, 37, 26, 0.25)";
-  ctx.strokeRect(20, 12, canvas.width - 40, 78);
-
-  ctx.fillStyle = "#13271a";
-  ctx.font = "bold 20px Trebuchet MS";
-  ctx.fillText(`Farm Simulator - L${gameState.levelIndex + 1}: ${level.name}`, 32, 35);
-
-  ctx.font = "15px Trebuchet MS";
-  ctx.fillText(`Tool: ${currentTool().toUpperCase()}`, 32, 56);
-  ctx.fillText(
-    `Seed: ${selectedSeed.label} M${selectedSeed.masteryLevel} (${seedCount}) cap ${selectedSeed.waterCapacity}`,
-    200,
-    56
-  );
-  ctx.fillText(`Inventory total: ${sumAllSeeds()}`, 548, 56);
-  ctx.fillText(`Goal: ${level.goalCoins}c`, 760, 56);
-  ctx.font = "12px Trebuchet MS";
-  ctx.fillStyle = "#1f4a2e";
-  ctx.fillText(`Quest: ${compactQuest} | Streak ${gameState.questStreak}`, 32, 73);
-}
-
-function drawBottomPanel() {
-  const level = currentLevel();
-  const panelWidth = canvas.width - 40;
-  const panelHeight = 82;
-  const panelY = canvas.height - panelHeight - 12;
-  const dayRatio = Math.min(gameState.day, level.seasonDays) / level.seasonDays;
-  const coinRatio = Math.min(gameState.coins, level.goalCoins) / level.goalCoins;
-
-  ctx.fillStyle = "rgba(255, 255, 255, 0.9)";
-  ctx.fillRect(20, panelY, panelWidth, panelHeight);
-  ctx.strokeStyle = "rgba(20, 41, 28, 0.22)";
-  ctx.strokeRect(20, panelY, panelWidth, panelHeight);
-
-  ctx.fillStyle = gameState.gameOver && !gameState.won ? "#7d0f0f" : "#213d2b";
-  ctx.font = "15px Trebuchet MS";
-  ctx.fillText(gameState.status, 30, panelY + 22);
-
-  ctx.fillStyle = "#dce8d6";
-  ctx.fillRect(30, panelY + 36, panelWidth - 60, 14);
-  ctx.fillStyle = "#4b9f58";
-  ctx.fillRect(30, panelY + 36, (panelWidth - 60) * coinRatio, 14);
-  ctx.strokeStyle = "rgba(19, 33, 22, 0.3)";
-  ctx.strokeRect(30, panelY + 36, panelWidth - 60, 14);
-
-  ctx.fillStyle = "#dce8d6";
-  ctx.fillRect(30, panelY + 56, panelWidth - 60, 12);
-  ctx.fillStyle = gameState.gameOver && !gameState.won ? "#ad4545" : "#5d8cc7";
-  ctx.fillRect(30, panelY + 56, (panelWidth - 60) * dayRatio, 12);
-  ctx.strokeStyle = "rgba(19, 33, 22, 0.3)";
-  ctx.strokeRect(30, panelY + 56, panelWidth - 60, 12);
-
-  ctx.fillStyle = "#173121";
-  ctx.font = "12px Trebuchet MS";
-  ctx.fillText(`Coin progress: ${gameState.coins}/${level.goalCoins}`, 34, panelY + 47);
-
-  const seasonLabel = gameState.levelCleared
-    ? "Level complete. Press N to continue."
-    : gameState.gameOver
-    ? gameState.won
-      ? "All levels cleared. Press R to restart."
-      : `Level failed (${level.name}). Press R to retry from level 1.`
-    : `Season day ${Math.min(gameState.day, level.seasonDays)} / ${level.seasonDays} | Quest streak ${gameState.questStreak}`;
-  ctx.fillText(seasonLabel, 34, panelY + 66);
-}
-
-function drawImageAsset(name, x, y, width, height, shadowAlpha = 0.16) {
-  const image = premiumAssets[name];
-  if (!image || !image.complete) return false;
-
-  ctx.fillStyle = `rgba(0, 0, 0, ${shadowAlpha})`;
-  ctx.beginPath();
-  ctx.ellipse(x + width / 2, y + height + 7, width * 0.44, height * 0.1, 0, 0, Math.PI * 2);
-  ctx.fill();
-
-  ctx.drawImage(image, x, y, width, height);
-  return true;
-}
-
-function drawPremiumSkyLighting() {
-  const sunX = 760;
-  const sunY = 76;
-
-  const sunGradient = ctx.createRadialGradient(sunX, sunY, 18, sunX, sunY, 140);
-  sunGradient.addColorStop(0, "rgba(255, 239, 174, 0.82)");
-  sunGradient.addColorStop(1, "rgba(255, 239, 174, 0)");
-  ctx.fillStyle = sunGradient;
-  ctx.beginPath();
-  ctx.arc(sunX, sunY, 140, 0, Math.PI * 2);
-  ctx.fill();
-
-  ctx.fillStyle = "rgba(255, 247, 184, 0.88)";
-  ctx.beginPath();
-  ctx.arc(sunX, sunY, 28, 0, Math.PI * 2);
-  ctx.fill();
-
-  ctx.fillStyle = "rgba(255, 255, 255, 0.09)";
-  for (let i = 0; i < 4; i += 1) {
-    const beamW = 170 + i * 40;
-    const beamH = 360 + i * 40;
-    ctx.beginPath();
-    ctx.moveTo(sunX - 20, sunY + 12);
-    ctx.lineTo(sunX + 20, sunY + 12);
-    ctx.lineTo(sunX + beamW, sunY + beamH);
-    ctx.lineTo(sunX - beamW, sunY + beamH);
-    ctx.closePath();
-    ctx.fill();
-  }
-}
-
-function drawCloudLayer() {
-  for (const cloud of gameState.clouds) {
-    ctx.fillStyle = `rgba(255, 255, 255, ${cloud.alpha})`;
-    ctx.beginPath();
-    ctx.ellipse(cloud.x, cloud.y, cloud.w * 0.35, cloud.h * 0.62, 0, 0, Math.PI * 2);
-    ctx.ellipse(
-      cloud.x + cloud.w * 0.24,
-      cloud.y - 4,
-      cloud.w * 0.29,
-      cloud.h * 0.52,
-      0,
-      0,
-      Math.PI * 2
-    );
-    ctx.ellipse(
-      cloud.x - cloud.w * 0.22,
-      cloud.y + 1,
-      cloud.w * 0.28,
-      cloud.h * 0.54,
-      0,
-      0,
-      Math.PI * 2
-    );
-    ctx.fill();
-  }
-}
-
-function drawBirds() {
-  ctx.strokeStyle = "rgba(24, 33, 48, 0.55)";
-  for (const bird of gameState.birds) {
-    const flap = Math.sin(bird.wing) * 3.2 * bird.scale;
-    const wingSpan = 7.5 * bird.scale;
-    ctx.lineWidth = 1.5 * bird.scale;
-    ctx.beginPath();
-    ctx.moveTo(bird.x - wingSpan, bird.y);
-    ctx.quadraticCurveTo(bird.x - wingSpan * 0.4, bird.y - flap, bird.x, bird.y);
-    ctx.quadraticCurveTo(bird.x + wingSpan * 0.4, bird.y - flap, bird.x + wingSpan, bird.y);
-    ctx.stroke();
-  }
-}
-
-function drawFieldPlatform3D() {
-  const x = FIELD_X - 12;
-  const y = FIELD_Y - 12;
-  const width = COLS * TILE + 24;
-  const height = ROWS * TILE + 24;
-  const depth = 24;
-  const skew = 22;
-
-  const topGradient = ctx.createLinearGradient(x, y, x, y + height);
-  topGradient.addColorStop(0, "#95d778");
-  topGradient.addColorStop(1, "#73b45d");
-  ctx.fillStyle = topGradient;
-  ctx.fillRect(x, y, width, height);
-
-  ctx.fillStyle = "rgba(255, 255, 255, 0.12)";
-  ctx.fillRect(x, y, width, 16);
-
-  ctx.fillStyle = "#5f8c4d";
-  ctx.beginPath();
-  ctx.moveTo(x, y + height);
-  ctx.lineTo(x + width, y + height);
-  ctx.lineTo(x + width - skew, y + height + depth);
-  ctx.lineTo(x + skew, y + height + depth);
-  ctx.closePath();
-  ctx.fill();
-
-  ctx.fillStyle = "#4d7440";
-  ctx.beginPath();
-  ctx.moveTo(x + width, y);
-  ctx.lineTo(x + width, y + height);
-  ctx.lineTo(x + width - skew, y + height + depth);
-  ctx.lineTo(x + width - skew, y + depth);
-  ctx.closePath();
-  ctx.fill();
-
-  for (const blade of gameState.terrainDecor) {
-    ctx.fillStyle = `hsla(${blade.hue} 42% 38% / ${blade.alpha})`;
-    ctx.fillRect(blade.x, blade.y, blade.size * 0.8, blade.size * 1.9);
-  }
-}
-
-function drawFence3D() {
-  const left = FIELD_X - 14;
-  const top = FIELD_Y - 14;
-  const right = FIELD_X + COLS * TILE + 14;
-  const bottom = FIELD_Y + ROWS * TILE + 14;
-
-  ctx.strokeStyle = "#6b4f2d";
-  ctx.lineWidth = 4;
-  ctx.beginPath();
-  ctx.moveTo(left, top);
-  ctx.lineTo(right, top);
-  ctx.stroke();
-
-  ctx.strokeStyle = "rgba(248, 225, 182, 0.35)";
-  ctx.lineWidth = 1.2;
-  ctx.beginPath();
-  ctx.moveTo(left, top - 1);
-  ctx.lineTo(right, top - 1);
-  ctx.stroke();
-
-  ctx.strokeStyle = "#6b4f2d";
-  ctx.lineWidth = 4;
-  ctx.beginPath();
-  ctx.moveTo(left, top);
-  ctx.lineTo(left, bottom);
-  ctx.stroke();
-
-  for (let x = left; x <= right; x += 38) {
-    ctx.fillStyle = "#7b5a32";
-    ctx.fillRect(x - 2, top - 5, 4, 11);
-    ctx.fillStyle = "rgba(245, 227, 188, 0.28)";
-    ctx.fillRect(x - 2, top - 5, 1.3, 11);
-  }
-  for (let y = top; y <= bottom; y += 38) {
-    ctx.fillStyle = "#7b5a32";
-    ctx.fillRect(left - 4, y - 2, 10, 4);
-    ctx.fillStyle = "rgba(245, 227, 188, 0.25)";
-    ctx.fillRect(left - 4, y - 2, 10, 1.2);
-  }
-}
-
-
-function drawCrates3D() {
-  // Position crates near the barn
-  const origin = isoOrigin();
-  const fieldRight = origin.x + (COLS - 1) * ISO_HALF_W;
-  const fieldBottom = origin.y + (COLS + ROWS - 2) * ISO_HALF_H;
-  
-  const x = fieldRight + 80 * ISO_SCALE;
-  const y = fieldBottom + 60 * ISO_SCALE;
-
-  // First crate - front
-  ctx.fillStyle = "#b07a45";
-  ctx.fillRect(x, y, 40 * ISO_SCALE, 30 * ISO_SCALE);
-  
-  // First crate - side
-  ctx.fillStyle = "#8f6035";
-  ctx.beginPath();
-  ctx.moveTo(x + 40 * ISO_SCALE, y);
-  ctx.lineTo(x + 56 * ISO_SCALE, y - 10 * ISO_SCALE);
-  ctx.lineTo(x + 56 * ISO_SCALE, y + 20 * ISO_SCALE);
-  ctx.lineTo(x + 40 * ISO_SCALE, y + 30 * ISO_SCALE);
-  ctx.closePath();
-  ctx.fill();
-
-  // Second crate - front
-  ctx.fillStyle = "#c3894f";
-  ctx.fillRect(x + 52 * ISO_SCALE, y + 18 * ISO_SCALE, 34 * ISO_SCALE, 26 * ISO_SCALE);
-  
-  // Second crate - side
-  ctx.fillStyle = "#9b6a3d";
-  ctx.beginPath();
-  ctx.moveTo(x + 86 * ISO_SCALE, y + 18 * ISO_SCALE);
-  ctx.lineTo(x + 98 * ISO_SCALE, y + 10 * ISO_SCALE);
-  ctx.lineTo(x + 98 * ISO_SCALE, y + 36 * ISO_SCALE);
-  ctx.lineTo(x + 86 * ISO_SCALE, y + 44 * ISO_SCALE);
-  ctx.closePath();
-  ctx.fill();
-}
-
-function drawPremiumProps() {
-  const swayA = Math.sin(gameState.clock * 0.0012) * 2.2;
-  const swayB = Math.cos(gameState.clock * 0.0011) * 1.8;
-
-  drawImageAsset("tree", 16, 188 + swayA, 118, 146, 0.2);
-  drawImageAsset("farmhouse", 734, 96 + swayA, 206, 144, 0.24);
-  drawImageAsset("windmill", 655, 60 + swayB, 126, 170, 0.22);
-  drawImageAsset("silo", 870, 186 + swayB, 74, 126, 0.2);
-  drawImageAsset("tractor", 712, 408 + swayA, 168, 102, 0.2);
-  drawImageAsset("hayBale", 816, 470 + swayB, 120, 70, 0.17);
-  drawImageAsset("rockCluster", 6, 478, 132, 74, 0.14);
-  drawImageAsset("waterChannel", 690, 330 + swayA * 0.4, 220, 70, 0.11);
-}
-
 function drawBackground() {
   const field = ctx.createLinearGradient(0, 0, 0, canvas.height);
   field.addColorStop(0, "#b9dc93");
@@ -2735,10 +2102,6 @@ function drawBackground() {
   field.addColorStop(1, "#97bf72");
   ctx.fillStyle = field;
   ctx.fillRect(0, 0, canvas.width, canvas.height);
-}
-
-function drawRain(dt) {
-  return;
 }
 
 function drawOverlayMessages() {
@@ -2764,7 +2127,6 @@ function drawOverlayMessages() {
     ctx.fillText(`Level ${gameState.levelIndex + 1} Cleared`, x + 28, y + 44);
     ctx.font = "16px Trebuchet MS";
     ctx.fillText("Press N to continue to the next level.", x + 28, y + 78);
-    ctx.fillText("Press R to restart from level 1.", x + 28, y + 104);
     return;
   }
 
@@ -2772,14 +2134,14 @@ function drawOverlayMessages() {
     ctx.fillText("All Levels Cleared", x + 28, y + 44);
     ctx.font = "16px Trebuchet MS";
     ctx.fillText("You completed the full farm simulation campaign.", x + 28, y + 78);
-    ctx.fillText("Press R to start over.", x + 28, y + 104);
+    ctx.fillText("Press R to play again.", x + 28, y + 104);
     return;
   }
 
   ctx.fillText("Season Failed", x + 28, y + 44);
   ctx.font = "16px Trebuchet MS";
   ctx.fillText("You did not hit the target before season end.", x + 28, y + 78);
-  ctx.fillText("Press R to restart from level 1.", x + 28, y + 104);
+  ctx.fillText("Press R to retry this level.", x + 28, y + 104);
 }
 
 function render(frameTime = 0) {
@@ -2828,7 +2190,6 @@ function render(frameTime = 0) {
   const resized = resizeGameCanvasToContainer();
   if (resized) {
     gameState.lastFrameTime = frameTime;
-    console.log(`[game] Canvas resized: ${canvas.width}x${canvas.height}`);
   }
 
   if (canvas.width === 0 || canvas.height === 0) {
@@ -2838,16 +2199,12 @@ function render(frameTime = 0) {
   }
 
   try {
-    updateTileAnimations(dt);
-    updateParticles(dt);
     updateHarvestBursts(dt);
     syncHud();
 
     drawBackground();
 
     drawField();
-    drawRain(dt);
-    drawParticles();
     drawHarvestBursts();
     drawCursor();
     drawCursorHint();
@@ -2927,12 +2284,10 @@ function startGame() {
   tryInitRuntime3D();
   preloadCropSprites();
   renderSeedCards();
-  setInventoryOpen(false, true);
   applyImportedToolIcons();
   setupToolButtons();
   setupActionButtons();
   setupSeedButtons();
-  setupWalkthroughControls();
   setupTooltips();
   setupInput();
   syncHud();

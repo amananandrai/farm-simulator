@@ -2,7 +2,7 @@
 
 Small browser-based farm simulation prototype built with HTML/CSS/JS canvas.
 
-**Live:** https://farm-simulator-2.vercel.app/
+**Live:** https://farm-simulator-krishi.vercel.app/
 
 ## Run
 
